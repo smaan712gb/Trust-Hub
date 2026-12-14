@@ -19,7 +19,7 @@
     "tailwind-merge": "^3.3.0",
     "lucide-react": "^0.487.0",
     "class-variance-authority": "^0.7.1",
-    "stripe": "^17.5.0",
+    "stripe": "^23.2.0",
     "@stripe/stripe-js": "^5.5.0"
   },
   "devDependencies": {
