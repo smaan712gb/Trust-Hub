@@ -30,6 +30,8 @@ SEAL_EVERY = 100  # entries
 SEAL_SECONDS = 60.0
 KEEP = 1_000_000  # entries; after that the oldest tenth is dropped
 _PAGE = 1_000
+_LATEST = 20_000  # entries that are read once, in a file from before "known" was added
+_LONGEST = 1_440  # minutes that a limit can look back
 
 
 @dataclass(frozen=True)
@@ -93,12 +95,35 @@ class DecisionLog:
                 signature TEXT NOT NULL, public_key TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS start (n INTEGER NOT NULL, hash TEXT NOT NULL);
+            -- Kept next to the record, to answer quickly. Not part of what is signed
+            CREATE TABLE IF NOT EXISTS uses (
+                rule TEXT NOT NULL, agent TEXT NOT NULL, minute INTEGER NOT NULL,
+                times INTEGER NOT NULL, PRIMARY KEY (rule, agent, minute)
+            ) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS by_minute ON uses(minute);
         """)
+        if not self._conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'known'").fetchone():
+            self._conn.executescript(f"""
+                BEGIN;
+                CREATE TABLE known (
+                    agent TEXT NOT NULL, action TEXT NOT NULL, resource TEXT NOT NULL,
+                    n INTEGER NOT NULL, PRIMARY KEY (agent, action, resource)
+                ) WITHOUT ROWID;
+                INSERT OR REPLACE INTO known SELECT json_extract(facts, '$.agent'),
+                    json_extract(facts, '$.action'), json_extract(facts, '$.resource'), n
+                    FROM (SELECT * FROM entries ORDER BY n DESC LIMIT {_LATEST})
+                    WHERE kind = 'check' AND json_extract(facts, '$.decision') = 'allow';
+                COMMIT;
+            """)
         self._conn.commit()
+        self._minute = 0
         self._sealed_at = time.monotonic()
 
-    def add(self, kind: str, seal: bool = False, **facts) -> dict:
-        """Write one entry. Returns its number and hash, which the caller can keep."""
+    def add(self, kind: str, seal: bool = False, limits: Iterable[str] = (), **facts) -> dict:
+        """Write one entry. Returns its number and hash, which the caller can keep.
+
+        ``limits`` are the rules with a limit that count this, as ``PolicyEngine.limits`` says.
+        """
         text = json.dumps(facts, sort_keys=True, separators=(",", ":"), default=str)
         with self._lock, self._conn:
             self._conn.execute("BEGIN IMMEDIATE")
@@ -112,6 +137,8 @@ class DecisionLog:
             if (seal or n - sealed >= SEAL_EVERY
                     or time.monotonic() - self._sealed_at >= SEAL_SECONDS):
                 self._write_seal(n, digest)
+            if kind == "check" and facts.get("decision") == "allow":
+                self._count(n, facts, limits)
             if n % _PAGE == 0:
                 self._drop_oldest(n)
         return {"n": n, "hash": digest}
@@ -140,6 +167,36 @@ class DecisionLog:
                 (*values, limit),
             ).fetchall()
         return [self._entry(row) for row in rows]
+
+    def allowed_before(self, agent: str, action: str, resource: str) -> bool:
+        """Whether the record shows that this agent was allowed exactly this."""
+        with self._lock:
+            return self._conn.execute(
+                "SELECT 1 FROM known WHERE agent = ? AND action = ? AND resource = ?",
+                (agent, action, resource)).fetchone() is not None
+
+    def uses(self, agent: str, limit: str, minutes: int) -> int:
+        """How often this agent was allowed what this limit counts, in the last minutes.
+
+        Whole minutes are counted, so it can be up to a minute more. Never less.
+        """
+        since = int(time.time() // 60) - min(minutes, _LONGEST)
+        with self._lock:
+            return self._conn.execute(
+                "SELECT COALESCE(SUM(times), 0) FROM uses WHERE rule = ? AND agent = ?"
+                " AND minute >= ?", (limit, agent, since)).fetchone()[0]
+
+    def _count(self, n: int, facts: dict, limits: Iterable[str]) -> None:
+        minute = int(time.time() // 60)
+        agent = str(facts.get("agent"))
+        self._conn.execute("INSERT OR REPLACE INTO known VALUES (?, ?, ?, ?)",
+                           (agent, str(facts.get("action")), str(facts.get("resource")), n))
+        self._conn.executemany(
+            "INSERT INTO uses VALUES (?, ?, ?, 1) ON CONFLICT DO UPDATE SET times = times + 1",
+            [(limit, agent, minute) for limit in limits])
+        if minute != self._minute:
+            self._conn.execute("DELETE FROM uses WHERE minute < ?", (minute - _LONGEST - 1,))
+            self._minute = minute
 
     def following(self, n: int, limit: int = 500) -> list[dict]:
         """The entries after number n, oldest first."""
@@ -202,6 +259,7 @@ class DecisionLog:
         self._conn.execute("DELETE FROM start")
         self._conn.execute("INSERT INTO start VALUES (?, ?)", (new, digest[0]))
         self._conn.execute("DELETE FROM entries WHERE n <= ?", (new,))
+        self._conn.execute("DELETE FROM known WHERE n <= ?", (new,))
 
     def _seal(self, row: tuple) -> Seal:
         n, at, digest, signature, public_key = row

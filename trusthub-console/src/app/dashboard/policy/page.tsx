@@ -12,7 +12,7 @@ import { TableSkeleton } from "@/components/shared/loading-skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ALLOW_THE_REST, readOnlyRules } from "@/lib/policy-rules";
 
-const EMPTY = { name: "", subject: "*", action: "*", resource: "*", effect: "allow", priority: 100, approvals: 1 };
+const EMPTY = { name: "", subject: "*", action: "*", resource: "*", effect: "allow", priority: 100, approvals: 1, over: 0, minutes: 60, after_outside: false };
 
 export default function PolicyPage() {
   const { data, isLoading } = useRules();
@@ -29,7 +29,8 @@ export default function PolicyPage() {
     try {
       // First, so that other work is not refused in between
       if (isFirst && form.effect !== "allow" && allowRest) await addRule.mutateAsync(ALLOW_THE_REST);
-      await addRule.mutateAsync({ ...form, priority: Number(form.priority) });
+      const conditions = form.effect === "allow" ? { over: 0, after_outside: false } : {};
+      await addRule.mutateAsync({ ...form, ...conditions, priority: Number(form.priority) });
     } catch {
       return; // the message is shown below the form
     }
@@ -117,6 +118,22 @@ export default function PolicyPage() {
                     </Select>
                   </label>
                 )}
+                {form.effect !== "allow" && (
+                  <>
+                    <label className="text-sm">Only after this many times (0: always)
+                      <Input className="mt-1" type="number" min={0} max={10000} value={form.over} onChange={(e) => setForm({ ...form, over: Number(e.target.value) })} />
+                    </label>
+                    {form.over > 0 && (
+                      <label className="text-sm">Counted over the last minutes
+                        <Input className="mt-1" type="number" min={1} max={1440} value={form.minutes} onChange={(e) => setForm({ ...form, minutes: Number(e.target.value) })} />
+                      </label>
+                    )}
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={form.after_outside} onChange={(e) => setForm({ ...form, after_outside: e.target.checked })} />
+                      Only after the agent read text from outside, or if your software does not say
+                    </label>
+                  </>
+                )}
                 <label className="text-sm">Priority (the highest decides)
                   <Input className="mt-1" type="number" value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })} required />
                 </label>
@@ -178,6 +195,12 @@ export default function PolicyPage() {
                       <Badge variant={rule.effect === "allow" ? "success" : rule.effect === "deny" ? "destructive" : "warning"}>
                         {rule.effect === "ask" ? `ASK ${rule.approvals === 2 ? "TWO PEOPLE" : "A PERSON"}` : rule.effect.toUpperCase()}
                       </Badge>
+                      {(!!rule.over || rule.after_outside) && (
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {!!rule.over && `after ${rule.over} in ${rule.minutes} minutes `}
+                          {rule.after_outside && "after text from outside"}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3 px-2">{rule.priority}</td>
                     <td className="py-3 px-2">

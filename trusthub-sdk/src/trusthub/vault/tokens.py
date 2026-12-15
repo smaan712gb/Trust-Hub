@@ -6,8 +6,12 @@ import re
 import secrets
 import threading
 from collections import Counter
+from typing import TYPE_CHECKING
 
 from trusthub.exceptions import VaultClosedError, VaultError
+
+if TYPE_CHECKING:
+    from trusthub.vault.owners import Owner
 
 KIND = r"[A-Z][A-Z0-9]{0,15}"
 TOKEN = re.compile(rf"\[({KIND})_([0-9A-F]{{6}})\]")
@@ -43,6 +47,7 @@ class TokenVault:
     def __init__(self) -> None:
         self._token_by_value: dict[tuple[str, str], str] = {}
         self._value_by_token: dict[str, str] = {}
+        self._owners: dict[str, set[Owner]] = {}  # token: whose value it is
         self._lock = threading.Lock()
         self._closed = False
 
@@ -70,6 +75,18 @@ class TokenVault:
             self._check_open()
             return self._value_by_token.get(token)
 
+    def belongs_to(self, token: str, owner: Owner) -> None:
+        """Remember whose value this is. Two people can share one, such as a phone number."""
+        with self._lock:
+            self._check_open()
+            self._owners.setdefault(token, set()).add(owner)
+
+    def owners_of(self, token: str) -> set[Owner]:
+        """The people this value belongs to, as far as is known, with their addresses."""
+        with self._lock:
+            self._check_open()
+            return set(self._owners.get(token, ()))
+
     def known_values(self) -> list[tuple[str, str]]:
         """Every (kind, value) seen so far."""
         with self._lock:
@@ -86,6 +103,7 @@ class TokenVault:
         with self._lock:
             self._token_by_value.clear()
             self._value_by_token.clear()
+            self._owners.clear()
             self._closed = True
 
     def _check_open(self) -> None:

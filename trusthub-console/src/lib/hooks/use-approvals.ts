@@ -23,6 +23,22 @@ export function useAnswer() {
   });
 }
 
+export function useGuards() {
+  return useQuery({ queryKey: ["guards"], queryFn: () => approvalsApi.guards(), refetchInterval: 60_000 });
+}
+
+export function useAgree() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agent, person, seen }: { agent: string; person: string; seen: string }) =>
+      approvalsApi.agree(agent, person, seen),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["guards"] });
+      qc.invalidateQueries({ queryKey: ["decisions"] });
+    },
+  });
+}
+
 export function useDecisions(before?: number) {
   return useQuery({ queryKey: ["decisions", before], queryFn: () => approvalsApi.decisions(before) });
 }

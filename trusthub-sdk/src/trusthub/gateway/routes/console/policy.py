@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import ValidationError
 
 from trusthub.constants import EntityType
 from trusthub.gateway.routes.console.models import (
@@ -18,6 +19,7 @@ from trusthub.gateway.routes.console.models import (
 from trusthub.policy.models import PolicyRule, Role, RoleBinding
 
 MAX_RULES = 500
+MAX_LIMITS = 50  # rules that count what an agent did. Each is looked up at every check
 MAX_ROLES = 100
 MAX_SUBJECTS = 1_000
 MAX_QUESTION_MARKS = 50
@@ -43,18 +45,16 @@ async def add_rule(request: Request, body: AddRuleRequest):
     names = {r.name for r in store.list_rules()}
     if body.name not in names and len(names) >= MAX_RULES:
         raise HTTPException(status_code=409, detail=f"At most {MAX_RULES} rules")
+    others = [r for r in store.list_rules() if r.name != body.name]
+    if body.over and sum(r.over > 0 for r in others) >= MAX_LIMITS:
+        raise HTTPException(status_code=409, detail=f"At most {MAX_LIMITS} rules with a limit")
     _limit_question_marks(
         f"{r.subject}{r.action}{r.resource}" for r in (*store.list_rules(), body)
     )
-    rule = PolicyRule(
-        name=body.name,
-        subject=body.subject,
-        action=body.action,
-        resource=body.resource,
-        effect=body.effect,
-        priority=body.priority,
-        approvals=body.approvals,
-    )
+    try:
+        rule = PolicyRule(**body.model_dump())
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=e.errors()[0]["msg"]) from None
     store.add_rule(rule)
     _reload_engine(request)
     note(request, "rule saved", rule=rule.model_dump(mode="json"))

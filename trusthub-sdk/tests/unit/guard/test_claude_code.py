@@ -109,7 +109,9 @@ def test_drives_as_git_bash_writes_them():
 
 def test_a_link_that_changes_during_the_check(tmp_path, monkeypatch):
     class Slow:
-        def ask(self, *args):
+        protects_settings, config = True, None
+
+        def ask(self, *args, **more):
             monkeypatch.setattr(os.path, "realpath", lambda p: "/secret")
             return Answer(True, "")
     got = claude_code.check(event("Read", {"file_path": "a"}, cwd=str(tmp_path)), Slow())
@@ -183,10 +185,12 @@ def test_refused_asked_and_stopped(gateway, hook):
 def test_a_stray_print_cannot_garble_the_answer(tmp_path, capsys):
     """Claude Code went on when a hook printed something that was not JSON."""
     class Noisy:
+        protects_settings, config = True, None
+
         def __init__(self, *args):
             print("a library says hello")
 
-        def ask(self, *args):
+        def ask(self, *args, **more):
             print("{oops")
             return Answer(False, "stop", stopped=True)
     config = tmp_path / "guard.json"

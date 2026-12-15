@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from trusthub.aarts.approvals import Approval, ApprovalError
 from trusthub.constants import EntityType
@@ -26,7 +28,13 @@ MAX_POLICIES = 100
 MAX_PATTERNS = 500
 MAX_QUESTION_MARKS = 25
 
+MAX_TEXT = 4_000
+MAX_CHANGES = 20  # of one report that are named in the record
+
 router = APIRouter(prefix="/console/aarts", tags=["console-aarts"])
+
+
+Fact = Annotated[str, Field(min_length=1, max_length=300)]
 
 
 class AARTSCheckRequest(BaseModel):
@@ -39,7 +47,27 @@ class AARTSCheckRequest(BaseModel):
     metadata: dict[str, str] = Field(default_factory=dict)
     # Shown to the person who has to approve, and part of what they approve. No private data
     details: str = Field(default="", max_length=4_000)
+    # What your own code knows about this request, not what the agent says. Shown to that person
+    # as well, and kept in the record. For Trust Vault, send what ``explain`` returns
+    facts: dict[Fact, Fact] = Field(default_factory=dict, max_length=10)
+    # Where text came from that the agent read since a person last told it something, and that
+    # somebody outside could have written. [] if there is none. Leave it out if you do not know
+    outside: list[Fact] | None = Field(default=None, max_length=20)
+    # Why a person has to approve this even if your rules allow it
+    ask_person: str = Field(default="", max_length=300)
+    # Fingerprint of the tool's description. If it is another one than at the first use of this
+    # resource, a person has to approve
+    tool: str = Field(default="", max_length=128)
+    # All that the tool says about itself. Kept and shown only when a person has to look at it
+    tool_text: str = Field(default="", max_length=MAX_TEXT)
     approval_id: Name | None = None
+
+    @model_validator(mode="after")
+    def _not_too_much(self) -> AARTSCheckRequest:
+        # Kept in the record for every check, and an agent's own key can send it
+        if len(json.dumps([self.facts, self.outside])) > MAX_TEXT:
+            raise ValueError(f"facts and outside together can have {MAX_TEXT} characters")
+        return self
 
 
 class AddPolicyRequest(BaseModel):
@@ -73,6 +101,11 @@ async def aarts_check(request: Request, body: AARTSCheckRequest):
         session_id=body.session_id,
         metadata=body.metadata,
         details=body.details,
+        facts=body.facts,
+        outside=body.outside,
+        ask_person=body.ask_person,
+        tool=body.tool,
+        tool_text=body.tool_text,
         approval_id=body.approval_id,
         key_id=key_of(request),
     )
@@ -181,6 +214,74 @@ async def vote(request: Request, approval_id: str, body: VoteRequest):
     return _shown(approval, request)
 
 
+class GuardReport(BaseModel):
+    """What ``trusthub guard status --report`` sends: names, and codes that change with them."""
+
+    identity_did: Pattern
+    things: dict[Fact, Annotated[str, Field(max_length=100)]] = Field(max_length=200)
+    # Seconds until the next one. 0: not known. Leave it out and it stays as it was
+    every: int | None = Field(default=None, ge=0, le=86_400)
+
+
+def _note_silent(request: Request) -> None:
+    """Nothing runs by itself here, so each look at the record also looks for silent guards."""
+    for agent in request.app.state.guards.newly_silent():
+        note(request, "guard silent", agent=agent)
+
+
+@router.post("/guards")
+async def report_guard(request: Request, body: GuardReport):
+    """A guarded computer says how it is set up. Changes wait until a person agrees."""
+    require_own_identity(request, body.identity_did)
+    try:
+        new = request.app.state.guards.report(body.identity_did, body.things, body.every)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    if new:
+        note(request, "guard changed", agent=body.identity_did, changes=_named(new))
+    return {"new_changes": len(new)}
+
+
+@router.get("/guards")
+async def list_guards(request: Request):
+    """Every computer that reported, what changed since a person agreed, and who is silent."""
+    _note_silent(request)
+    return {"guards": request.app.state.guards.all()}
+
+
+def _named(changes: list[str]) -> list[str]:
+    more = len(changes) - MAX_CHANGES
+    return [c[:150] for c in changes[:MAX_CHANGES]] + ([f"and {more} more"] if more > 0 else [])
+
+
+class AgreeRequest(BaseModel):
+    person: str = Field(min_length=1, max_length=100)
+    seen: str = Field(max_length=100)  # the ``code`` that came with the changes
+
+
+@router.post("/guards/{agent:path}/agree")
+async def agree_guard(request: Request, agent: str, body: AgreeRequest):
+    """These changes are fine. An agent's own key cannot use this."""
+    try:
+        changes = request.app.state.guards.agree(agent, body.seen)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    if changes is None:
+        raise HTTPException(status_code=404, detail="This agent never reported")
+    note(request, "guard change agreed", agent=agent, person=body.person,
+         changes=_named(changes))
+    return {"agreed": changes}
+
+
+@router.delete("/guards/{agent:path}")
+async def forget_guard(request: Request, agent: str):
+    """For a computer that is no longer used."""
+    if not request.app.state.guards.forget(agent):
+        raise HTTPException(status_code=404, detail="This agent never reported")
+    note(request, "guard forgotten", agent=agent)
+    return {"status": "forgotten"}
+
+
 @router.get("/decisions")
 async def list_decisions(
     request: Request, limit: int = 50, before: int | None = None, agent: str | None = None,
@@ -190,6 +291,7 @@ async def list_decisions(
 
     With ``after``, the entries that follow that number, oldest first.
     """
+    _note_silent(request)
     if after is not None:
         entries = request.app.state.decisions.following(after, max(1, min(limit, 500)))
         return {"entries": entries}

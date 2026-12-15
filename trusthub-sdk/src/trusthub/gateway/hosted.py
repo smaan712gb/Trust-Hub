@@ -68,7 +68,8 @@ PAID_MODULES: tuple[tuple[re.Pattern[str], str, str], ...] = (
 
 
 # All a CHECK key can do. Enough for an agent to ask first and to say what it did.
-CHECK_ROUTES = frozenset({("POST", "/console/aarts/check"), ("POST", "/console/adr/events")})
+CHECK_ROUTES = frozenset({("POST", "/console/aarts/check"), ("POST", "/console/adr/events"),
+                          ("POST", "/console/aarts/guards")})
 
 # All a RECORD key can do: read the decision record
 RECORD_ROUTES = frozenset({("GET", "/console/aarts/decisions"),
@@ -146,7 +147,7 @@ class OrganizationGateways:
         state = self._apps.pop(org_id).state
         self._in_use.pop(org_id, None)
         state.incident_responder.slow.save()
-        for store in (state.decisions, state.approvals, state.behavior_monitor, state.skill_registry, state.beacon_store,
+        for store in (state.decisions, state.approvals, state.guards, state.behavior_monitor, state.skill_registry, state.beacon_store,
                       state.incident_responder):
             connection = getattr(store, "_conn", None)
             if connection is not None:

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useAnswer, useApprovals, useDecisions } from "@/lib/hooks/use-approvals";
+import { useAgree, useAnswer, useApprovals, useDecisions, useGuards } from "@/lib/hooks/use-approvals";
 import { approvalsApi, DECISIONS_EXPORT } from "@/lib/api/approvals";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { TableSkeleton } from "@/components/shared/loading-skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatDate, visible } from "@/lib/utils/format";
-import type { DecisionEntry } from "@/lib/types/approvals";
+import type { Approval, DecisionEntry } from "@/lib/types/approvals";
 
 const NAME = "trusthub:person";
 const time = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
@@ -30,7 +30,38 @@ const describe = ({ facts }: DecisionEntry) =>
     ? `${facts.agent}: ${facts.action} on ${facts.resource}`
     : String(facts.agent ?? facts.name ?? (facts.rule as { name?: string })?.name ?? facts.mode ?? "");
 
+/** What a person should see before the details: a reader in a hurry stops early. */
+function Facts({ a }: { a: Approval }) {
+  const facts = Object.entries(a.facts ?? {});
+  const warnings = facts.filter(([name]) => name.startsWith("WARNING"));
+  const rest = facts.filter(([name]) => !name.startsWith("WARNING"));
+  return (
+    <div className="text-sm space-y-1">
+      {warnings.map(([name, what]) => (
+        <p key={name} className="text-destructive font-medium break-all">{visible(what)}</p>
+      ))}
+      {!!a.outside?.length && (
+        <p className="text-warning break-all">
+          Before this, the agent read text that somebody outside could have written: {visible(a.outside.join(", "))}
+        </p>
+      )}
+      {a.first_time && <p className="text-warning">This agent was never allowed exactly this before.</p>}
+      {rest.map(([name, what]) => (
+        <p key={name} className="text-muted-foreground break-all">{visible(name)}: {visible(what)}</p>
+      ))}
+      {a.tool_text && (
+        <div>
+          <p className="text-warning">This tool is not the one that was used before. All that it says about itself:</p>
+          <pre className="text-xs bg-muted rounded p-3 whitespace-pre-wrap break-all max-h-64 overflow-y-auto">{visible(a.tool_text)}</pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ApprovalsPage() {
+  const guards = useGuards();
+  const agree = useAgree();
   const approvals = useApprovals();
   const answer = useAnswer();
   const [before, setBefore] = useState<number>();
@@ -57,6 +88,7 @@ export default function ApprovalsPage() {
     }
   };
 
+  const computers = guards.data?.guards ?? [];
   const waiting = approvals.data?.waiting ?? [];
   const entries = decisions.data?.entries ?? [];
 
@@ -88,6 +120,7 @@ export default function ApprovalsPage() {
                     <span className="font-semibold">{visible(a.action)}</span> on{" "}
                     <span className="font-semibold break-all">{visible(a.resource)}</span>
                   </p>
+                  <Facts a={a} />
                   {a.details
                     ? <pre className="text-xs bg-muted rounded p-3 whitespace-pre-wrap break-all max-h-64 overflow-y-auto">{visible(a.details)}</pre>
                     : <p className="text-sm text-warning">The agent gave no details. You only see what is written above.</p>}
@@ -110,6 +143,39 @@ export default function ApprovalsPage() {
           {answer.error && <p role="alert" className="text-destructive text-sm mt-3">{plain(answer.error.message)}</p>}
         </CardContent>
       </Card>
+
+      {!!computers.length && (
+        <Card>
+          <CardHeader><CardTitle className="text-lg">Guarded computers</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            {computers.map((c) => (
+              <div key={c.agent} className="border border-border rounded-md p-4 space-y-2 text-sm">
+                <div className="break-all">
+                  <span className="font-semibold">{visible(c.agent)}</span>{" "}
+                  <Badge variant={c.silent || c.changes.length ? "destructive" : "success"}>
+                    {c.silent ? "stopped reporting" : c.changes.length ? "changed" : "as agreed"}
+                  </Badge>
+                </div>
+                {!!c.changes.length && (
+                  <>
+                    <ul className="list-disc pl-5 break-all">{c.changes.map((x) => <li key={x}>{visible(x)}</li>)}</ul>
+                    <Button size="sm" variant="outline" disabled={agree.isPending || !person.trim()}
+                      onClick={() => agree.mutate({ agent: c.agent, person, seen: c.code })}>
+                      I checked this, it is fine
+                    </Button>
+                    {!person.trim() && (
+                      <Input className="max-w-xs" placeholder="Your name, kept in the record" maxLength={100}
+                        onBlur={(e) => setPerson(e.target.value)} />
+                    )}
+                  </>
+                )}
+                <p className="text-xs text-muted-foreground">Last report {time(c.reported_at)}.</p>
+              </div>
+            ))}
+            {agree.error && <p role="alert" className="text-destructive text-sm">{plain(agree.error.message)}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       {!!approvals.data?.answered.length && (
         <Card>

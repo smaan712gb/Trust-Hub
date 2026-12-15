@@ -18,6 +18,7 @@ from typing import TextIO
 
 from trusthub.guard.checkpoint import Answer, Checkpoint, Settings, has_private, web_name
 from trusthub.guard.mcp import SERVER_NAME
+from trusthub.guard.protect import WHY, mentions_settings, protected
 
 REFUSE = 2
 SHELLS = ("Bash", "PowerShell", "Monitor")
@@ -82,6 +83,10 @@ def _searched(tool: str, given: dict, cwd: str) -> str:
 
 def _real(path: object, cwd: str) -> str:
     """Where a file really is, after links, so a harmless name cannot stand for another file."""
+    return os.path.realpath(_written(path, cwd)).replace("\\", "/")
+
+
+def _written(path: object, cwd: str) -> str:
     if not isinstance(path, str) or not path or path != path.strip():
         raise ValueError("the file's name is unclear")
     if _NETWORK.match(path) and not path.startswith(cwd):
@@ -92,7 +97,7 @@ def _real(path: object, cwd: str) -> str:
         if not drive:
             raise ValueError("give the file's drive, such as C:/")
         path = f"{drive[1]}:{path[2:] or '/'}"
-    return os.path.realpath(os.path.join(cwd, os.path.expanduser(path))).replace("\\", "/")
+    return os.path.join(cwd, os.path.expanduser(path))
 
 
 def _command(command: object) -> str:
@@ -111,10 +116,28 @@ def check(event: dict, checkpoint: Checkpoint) -> Answer:
     facts = {"tool": tool, "folder": cwd,
              "input": {k: v for k, v in given.items()
                        if not (tool in SHELLS and k in _NOT_PART_OF_IT)}}
-    got = checkpoint.ask(action, resource, facts, str(event.get("session_id", "")))
+    own = checkpoint.protects_settings and _changes_settings(
+        tool, given, cwd, action, resource, checkpoint.config)
+    got = checkpoint.ask(action, resource, facts, str(event.get("session_id", "")),
+                         person=WHY if own else "")
     if got.allowed and name_action(tool, given, cwd) != (action, resource):
         return Answer(False, "a link was changed while this was checked")
     return got
+
+
+def _changes_settings(tool: str, given: dict, cwd: str, action: str, resource: str,
+                      config: Path | None) -> bool:
+    if tool in SHELLS:
+        return mentions_settings(given.get("command"), config)
+    if tool in FILES:
+        # ~/.claude can be a link to a folder with another name
+        written = os.path.abspath(_written(given.get(FILES[tool][1]), cwd))
+        return any(protected(action, name, config) for name in (resource, f"file:{written}"))
+    if tool == "Grep":  # shows what is in the files, not only their names
+        return protected(action, f"file:{_real(given.get('path') or '.', cwd)}", config)
+    if tool == "Glob":
+        return protected("read", resource, config)
+    return tool.startswith("mcp__") and mentions_settings(given, config)
 
 
 def run(config: Path, wait: float, stdin: TextIO | None = None,
@@ -127,7 +150,7 @@ def run(config: Path, wait: float, stdin: TextIO | None = None,
     try:
         with contextlib.redirect_stdout(sys.stderr):
             text = stdin.read() if stdin else sys.stdin.buffer.read().decode("utf-8")
-            got = check(json.loads(text), make(Settings.load(config), wait))
+            got = check(json.loads(text), make(Settings.load(config), wait, config))
         if got.allowed:
             return 0
         if got.stopped:

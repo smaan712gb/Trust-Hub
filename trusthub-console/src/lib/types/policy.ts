@@ -6,6 +6,9 @@ export interface PolicyRule {
   effect: "allow" | "deny" | "audit_only" | "ask";
   priority: number;
   approvals?: number;
+  over?: number;
+  minutes?: number;
+  after_outside?: boolean;
 }
 
 export interface Role {
@@ -46,6 +49,9 @@ export interface AddRuleRequest {
   effect: string;
   priority?: number;
   approvals?: number;
+  over?: number;
+  minutes?: number;
+  after_outside?: boolean;
 }
 
 export interface AddRoleRequest {

@@ -57,6 +57,44 @@ with vault.session(agent) as session:
 It does not find everything: see the [scores](../CHALLENGE.md). A longer example with two-person
 approval and streaming is in [`examples/trust_vault.py`](examples/trust_vault.py).
 
+## Send a message only to the person it is about
+
+An agent that follows somebody else's instructions can put Bob's number into a letter to Ann. Tell
+the vault whose record it reads, and it fills in a message without asking anybody only if every
+hidden value in it belongs to the recipient:
+
+```python
+from trusthub.exceptions import VaultReleaseError
+from trusthub.vault import RecordOwner
+
+# The policy also needs: PolicyRule(name="own-phone", subject="entity:agent",
+#                                   action="vault:release", resource="vault:PHONE")
+vault = TrustVault(..., own_sites=["acme.example"])
+with vault.session(agent) as session:
+    seen = session.tokenize_records(crm.get(7), RecordOwner("id", ["email"]))
+    draft = model(seen)
+    try:
+        send(to, session.release(service, draft, to))
+    except VaultReleaseError as e:      # somebody else's value, or a link to a foreign site
+        ask_a_person(e, session.explain(draft, to))
+```
+
+Use `tokenize_records` only for your own systems: whoever can write such a record decides where its
+values may go. Three things to know:
+
+- **Name the fields that can be about somebody else,** such as `RecordOwner("id", ["email"],
+  free_text=["note"])`. The vault cannot tell that a note in Ann's record holds Bob's number.
+  Objects inside a record count only if you name them in `parts`.
+- **It judges only what is hidden.** A field that no resolver names can still go to anybody. So can
+  what the model works out from it: in our test one model got a name from the e-mail address
+  `ingrid.vasquezholm0@...` and posted it.
+- **It refuses what it cannot read for certain.** Plain text and simple HTML with ordinary links
+  pass. Styles, pictures, scripts, addresses of other people and everything that looks like another
+  web site do not, also when it is harmless, such as a missing space in "see you.We". Then a person
+  decides.
+
+Tested in [`benchmarks/allowed_channel_leaks.py`](benchmarks/allowed_channel_leaks.py).
+
 ## Issue and check a credential
 
 ```python

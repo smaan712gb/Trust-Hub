@@ -41,6 +41,7 @@ class Settings:
     ca_file: str = ""
     proxy: str = ""
     share_details: bool = True  # False: the gateway gets names only, and no commands or texts
+    protect_settings: bool = True  # a person approves each change to the settings of an agent
 
     def __post_init__(self) -> None:
         parts = urlsplit(self.url)
@@ -121,20 +122,43 @@ def opener(settings: Settings) -> Callable:
 
 
 class Checkpoint:
-    def __init__(self, settings: Settings, wait: float = 0.0) -> None:
-        """``wait`` is how many seconds to wait for a person, if one has to approve."""
+    def __init__(self, settings: Settings, wait: float = 0.0, config: Path | None = None) -> None:
+        """``wait`` is how many seconds to wait for a person, if one has to approve.
+
+        ``config`` is the file with these settings, which the guard then protects as well.
+        """
         self._settings = settings
+        self.config = config
         self._wait = wait
         self._open = opener(settings)
 
-    def ask(self, action: str, resource: str, facts: object, session: str = "") -> Answer:
-        """Whether this may happen now. ``facts`` is everything the action will do."""
+    @property
+    def protects_settings(self) -> bool:
+        return self._settings.protect_settings
+
+    def ask(self, action: str, resource: str, facts: object, session: str = "", *,
+            person: str = "", tool: str = "", tool_says: str = "",
+            tool_text: str = "") -> Answer:
+        """Whether this may happen now. ``facts`` is everything the action will do.
+
+        With ``person``, only a person's approval is a yes, and this says why. ``tool`` is the
+        fingerprint of a tool's description, which begins with ``tool_says``. A person sees
+        ``tool_text``, all that the tool says, when the gateway knows it differently.
+        """
         try:
             request = {
                 "identity_did": self._settings.agent, "entity_type": "agent", "action": action,
                 "resource": resource, "details": self.describe(facts),
-                "session_id": session[:128] or None,
+                "session_id": session[:128] or None, "ask_person": person, "tool": tool,
             }
+            if tool_says and self._settings.share_details:
+                said = _visible(_Hider().text(tool_says))
+                more = f" ... {len(said) - 250} more characters" if len(said) > 250 else ""
+                request["facts"] = {"The tool says about itself": said[:250] + more}
+            if tool_text and self._settings.share_details:
+                said = _visible(_Hider().text(tool_text))
+                more = f" ... {len(said) - 3_900} more characters are NOT SHOWN"
+                request["tool_text"] = said[:3_900] + (more if len(said) > 3_900 else "")
             return self._decide(request, time.monotonic() + self._wait)
         except Exception as e:  # no answer is a no
             why = str(e) if isinstance(e, GuardError) else type(e).__name__
@@ -147,6 +171,9 @@ class Checkpoint:
             got = self._post({**request, "approval_id": approval})
             decision, reason = got.get("decision"), str(got.get("reason", ""))[:1_000]
             if decision == "allow":
+                if request["ask_person"] and not got.get("approval_id"):
+                    return Answer(False, f"{request['ask_person']}, and this gateway is too old"
+                                         " to ask a person. Update it, or make the change yourself")
                 return Answer(True, reason)
             if decision == "quarantine":
                 return Answer(False, f"{reason}. A person has to release it in Trust Hub.", True)
@@ -162,8 +189,17 @@ class Checkpoint:
             if not approval:
                 return Answer(False, reason)
 
-    def _post(self, body: dict) -> dict:
-        url = f"{self._settings.url.rstrip('/')}/console/aarts/check"
+    def report(self, things: dict[str, str], every: int | None = None) -> int:
+        """Tell the gateway how this computer is set up. Returns how many changes are new.
+
+        ``every`` is how many seconds until the next report. None: the same as before.
+        """
+        got = self._post({"identity_did": self._settings.agent, "things": things,
+                          "every": every}, "guards")
+        return int(got.get("new_changes", 0))
+
+    def _post(self, body: dict, what: str = "check") -> dict:
+        url = f"{self._settings.url.rstrip('/')}/console/aarts/{what}"
         request = urllib.request.Request(url, json.dumps(body).encode(), {
             "Authorization": f"Bearer {self._settings.key}", "Content-Type": "application/json",
             "User-Agent": "trusthub-guard"})
@@ -227,7 +263,7 @@ class _Hider:
         return self.text(str(value)) if has_private(str(value)) else value
 
     def text(self, text: str) -> str:
-        text = _LOGIN.sub(r"\1[LOGIN]@", text)
+        text = _LOGIN.sub(_hide_login, text)
         if self._left <= 0:
             return f"({len(text)} characters)" if text else text
         show = min(len(text), self._left)
@@ -248,7 +284,13 @@ class _Hider:
         return "".join(out)
 
 
-_LOGIN = re.compile(r"(://)[^/\\\s@]{1,500}@")
+_LOGIN = re.compile(r"(://)([^/\\\s@]{1,500})@")
+
+
+def _hide_login(m: re.Match[str]) -> str:
+    # A shell runs what is in these signs, so the person who approves has to see it
+    runs = re.search(r"[`|<>{}]|\$\(", m.group(2))
+    return m.group() if runs else f"{m.group(1)}[LOGIN]@"
 
 
 def web_name(address: object) -> str:

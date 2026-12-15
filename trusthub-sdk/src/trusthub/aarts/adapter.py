@@ -36,6 +36,11 @@ class AARTSAdapter:
         details: str = "",
         approval_id: str | None = None,
         key_id: str = "",
+        facts: dict[str, str] | None = None,
+        outside: list[str] | None = None,
+        ask_person: str = "",
+        tool: str = "",
+        tool_text: str = "",
     ) -> AARTSResponse:
         """Check a request through the AARTS protocol.
 
@@ -51,6 +56,11 @@ class AARTSAdapter:
             action=action,
             metadata=metadata or {},
             details=details,
+            facts=facts or {},
+            outside=outside,
+            ask_person=ask_person,
+            tool=tool,
+            tool_text=tool_text,
             approval_id=approval_id,
             key_id=key_id,
         )
@@ -73,6 +83,11 @@ class AARTSAdapter:
         details: str = "",
         approval_id: str | None = None,
         key_id: str = "",
+        facts: dict[str, str] | None = None,
+        outside: list[str] | None = None,
+        ask_person: str = "",
+        tool: str = "",
+        tool_text: str = "",
     ) -> AARTSResponse:
         """Check and enforce — raises AARTSPolicyViolationError on deny.
 
@@ -90,6 +105,11 @@ class AARTSAdapter:
             details=details,
             approval_id=approval_id,
             key_id=key_id,
+            facts=facts,
+            outside=outside,
+            ask_person=ask_person,
+            tool=tool,
+            tool_text=tool_text,
         )
         if response.decision not in (AARTSDecision.ALLOW, AARTSDecision.MODIFY):
             raise AARTSPolicyViolationError(

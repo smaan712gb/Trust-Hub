@@ -24,6 +24,15 @@ class RuntimeContext(BaseModel):
     ip_address: str | None = None
     metadata: dict[str, str] = Field(default_factory=dict)
     details: str = ""  # shown to the person who has to approve, such as the exact SQL
+    # What the host knows about this request and the agent did not write, such as which outside
+    # text the agent had read. Shown to that person and kept in the record
+    facts: dict[str, str] = Field(default_factory=dict)
+    # Where text came from that the agent read since a person last told it something, and that
+    # somebody outside could have written, such as "ticket T-1". None: the host does not say
+    outside: list[str] | None = None
+    ask_person: str = ""  # why the host wants a person to approve this, even if the rules allow it
+    tool: str = ""  # fingerprint of the tool's description, to notice when it changes
+    tool_text: str = ""  # all that the tool says. Kept only if a person has to look at it
     approval_id: str | None = None  # a yes that was given for exactly this request
     key_id: str = ""  # what the caller signed in with
 

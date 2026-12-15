@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 
 from trusthub.constants import PolicyEffect
 from trusthub.exceptions import PolicyDeniedError
@@ -9,6 +10,8 @@ from trusthub.identity.resolver import DIDResolver
 from trusthub.policy.matching import allowed, blocked, matches
 from trusthub.policy.models import PolicyDecision, PolicyRule, PolicySet, RoleBinding
 
+# How often the agent was allowed what this limit counts, in so many minutes. None: not known
+Past = Callable[[str, int], "int | None"]
 
 _ORDER = {PolicyEffect.DENY: 0, PolicyEffect.ASK: 1}  # at the same priority
 
@@ -51,6 +54,8 @@ class PolicyEngine:
         action: str,
         resource: str,
         entity_type: str | None = None,
+        outside: bool | None = None,
+        past: Past | None = None,
     ) -> PolicyDecision:
         """Evaluate policy rules for the given agent, action, and resource.
 
@@ -62,6 +67,8 @@ class PolicyEngine:
             action: The action being attempted (e.g., "tool_call").
             resource: The target resource (e.g., "tool:payment_api").
             entity_type: What to treat the agent as if it has no DID document.
+            outside: Whether the agent has read text from outside. None: not known.
+            past: How often the agent was allowed something, for rules with a limit.
 
         Returns:
             A PolicyDecision with the effect and matched rule.
@@ -72,7 +79,9 @@ class PolicyEngine:
         for rule in self._sorted_rules:
             if self._matches_subject(rule.subject, agent_did, agent_roles, agent_entity_type):
                 if self._matches_pattern(rule, rule.action, action):
-                    if self._matches_pattern(rule, rule.resource, resource):
+                    if self._matches_pattern(rule, rule.resource, resource) and self._holds(
+                        rule, outside, past
+                    ):
                         return PolicyDecision(
                             effect=rule.effect,
                             matched_rule=rule,
@@ -85,6 +94,21 @@ class PolicyEngine:
             matched_rule=None,
             reason="No matching rule; using default policy",
         )
+
+    def _holds(self, rule: PolicyRule, outside: bool | None, past: Past | None) -> bool:
+        """Whether the rule's conditions are met. What is not known counts as met."""
+        if rule.after_outside and outside is False:
+            return False
+        if not rule.over or past is None or (done := past(rule.limit, rule.minutes)) is None:
+            return True
+        return done >= rule.over
+
+    def limits(self, action: str, resource: str) -> set[str]:
+        """The limits that count this once it is allowed."""
+        return {
+            rule.limit for rule in self._sorted_rules
+            if rule.over and self._matches_pattern(rule, rule.action, action)
+            and self._matches_pattern(rule, rule.resource, resource)}
 
     def evaluate_or_raise(
         self,

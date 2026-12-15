@@ -11,7 +11,7 @@ from trusthub._version import __version__
 from trusthub.agent.trust_agent import TrustAgent
 from trusthub.audit.decisions import DecisionLog
 from trusthub.audit.logger import AuditLogger
-from trusthub.constants import PolicyEffect
+from trusthub.constants import AARTSDecision, PolicyEffect
 from trusthub.gateway.config import GatewayConfig
 from trusthub.gateway.middleware import (
     AuditMiddleware,
@@ -48,6 +48,7 @@ from trusthub.adr.slow import SlowMisuse
 from trusthub.aarts.engine import SecurityEngine
 from trusthub.aarts.adapter import AARTSAdapter
 from trusthub.aarts.approvals import ApprovalStore
+from trusthub.aarts.guards import GuardReports
 from trusthub.aarts.models import AARTSResponse, RuntimeContext
 from trusthub.skillid.registry import SkillRegistry
 from trusthub.beacon.store import BeaconStore
@@ -166,7 +167,10 @@ def create_gateway(
         config.decisions_path or ":memory:", name=record_name, sign=gateway_agent.sign_quietly,
         public_key=gateway_agent.public_key)
     app.state.decisions = decisions
-    app.state.approvals = ApprovalStore(config.approvals_path or ":memory:")
+    app.state.approvals = ApprovalStore(
+        config.approvals_path or ":memory:", seen=decisions.allowed_before)
+
+    app.state.guards = GuardReports(config.approvals_path or ":memory:")
 
     def record_decision(ctx: RuntimeContext, response: AARTSResponse) -> None:
         facts = {"agent": ctx.identity_did, "type": ctx.entity_type.value, "action": ctx.action,
@@ -174,9 +178,17 @@ def create_gateway(
                  "reason": response.reason, "request": response.request_id, "key": ctx.key_id}
         if ctx.skill_ids:
             facts["skills"] = ctx.skill_ids
+        if ctx.facts:
+            facts["facts"] = ctx.facts
+        if ctx.tool:
+            facts["tool"] = ctx.tool
+        if ctx.outside is not None:
+            facts["outside"] = ctx.outside
         if response.approval_id:
             facts["approval"] = response.approval_id
-        decisions.add("check", **facts)
+        counted = policy_engine.limits(ctx.action, ctx.resource) if (
+            response.decision == AARTSDecision.ALLOW) else ()
+        decisions.add("check", limits=counted, **facts)
 
     skill_registry = SkillRegistry(path=config.skill_registry_path)
     app.state.skill_registry = skill_registry
@@ -191,6 +203,7 @@ def create_gateway(
             rules=policy_engine,
             approvals=app.state.approvals,
             record=record_decision,
+            past=decisions.uses,
         )
         aarts_adapter = AARTSAdapter(engine=security_engine)
         app.state.security_engine = security_engine
