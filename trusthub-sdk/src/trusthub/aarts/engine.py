@@ -10,7 +10,6 @@ import re
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
 from pathlib import Path
 
 from trusthub.constants import (
@@ -21,7 +20,6 @@ from trusthub.constants import (
     PolicyEffect,
     ResponseAction,
 )
-from trusthub.exceptions import AARTSEngineFailureError, AARTSPolicyViolationError
 from trusthub.adr.detector import BehaviorMonitor
 from trusthub.adr.models import BehaviorEvent
 from trusthub.adr.responder import IncidentResponder

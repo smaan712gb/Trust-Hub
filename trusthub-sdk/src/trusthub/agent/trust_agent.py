@@ -19,7 +19,6 @@ from trusthub.constants import (
     SECURITY_LEVEL_TO_MLKEM,
     SECURITY_LEVEL_TO_MLDSA,
     EntityType,
-    MLDSALevel,
     MLKEMLevel,
 )
 from trusthub.crypto.hybrid import HybridSigner
@@ -30,7 +29,6 @@ from trusthub.exceptions import InvalidDIDError
 from trusthub.identity.did import TrustHubDID
 from trusthub.identity.document import TrustHubDIDDocument, build_did_document
 from trusthub.identity.resolver import DIDResolver
-from trusthub.keystore.models import KeyMetadata
 from trusthub.keystore.store import KeyStore
 
 if TYPE_CHECKING:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 
-from trusthub.constants import SKILL_ID_HASH_ALGORITHM
 from trusthub.skillid.models import SkillDefinition, SkillFingerprint
 
 

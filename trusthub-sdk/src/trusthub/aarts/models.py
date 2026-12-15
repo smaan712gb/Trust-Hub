@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from trusthub.constants import AARTSDecision, AARTSRole, EntityType
+from trusthub.constants import AARTSDecision, EntityType
 
 
 class RuntimeContext(BaseModel):

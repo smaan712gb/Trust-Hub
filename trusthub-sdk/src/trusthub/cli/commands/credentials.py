@@ -6,7 +6,6 @@ import json
 
 import typer
 from rich.console import Console
-from rich.table import Table
 
 app = typer.Typer(no_args_is_help=True)
 console = Console()
@@ -67,7 +66,7 @@ def verify(
         console.print(f"  Type:   {cred.proof.type}")
         console.print(f"  Method: {cred.proof.verification_method}")
     else:
-        console.print(f"[yellow]Credential has no proof attached[/yellow]")
+        console.print("[yellow]Credential has no proof attached[/yellow]")
 
     console.print(f"  ID:      {cred.id}")
     console.print(f"  Status:  {cred.status}")

@@ -6,13 +6,12 @@ persistence across sessions.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
 from trusthub.constants import DEFAULT_KEYSTORE_DIR, DEFAULT_REGISTRY_DB
-from trusthub.exceptions import DIDNotFoundError, IdentityError
+from trusthub.exceptions import DIDNotFoundError
 from trusthub.identity.document import TrustHubDIDDocument
 
 

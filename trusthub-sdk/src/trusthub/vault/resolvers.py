@@ -300,9 +300,9 @@ PERSONAL_PATTERNS = (
     _p("ORG", "company-suffix",
        rf"(?<![\w'’&.-])(?P<value>[A-Z][\w'’&.-]{{0,40}}(?:[ \t]+(?:[A-Z&][\w'’&.-]{{0,40}}|of|and|the|de|du)){{0,4}},?[ \t]+{_COMPANY}\b\.?)"),
     _p("ORG", "labelled-company",
-       rf"(?i:(?<![a-z])(?:vendor|supplier|customer|client|company|employer|payee|bill to|ship to|sold to|remit to"
-       rf"|contractor|subcontractor|buyer|seller|account name|name1|beneficiary)(?:[ _]?name)?)[\"']?[ \t]*[:=|>][ \t]*[\"']?"
-       rf"(?P<value>[A-Z][\w'’&.-]{{0,40}}(?:[ \t]+[\w'’&.-]{{1,40}}){{0,5}})"),
+       r"(?i:(?<![a-z])(?:vendor|supplier|customer|client|company|employer|payee|bill to|ship to|sold to|remit to"
+       r"|contractor|subcontractor|buyer|seller|account name|name1|beneficiary)(?:[ _]?name)?)[\"']?[ \t]*[:=|>][ \t]*[\"']?"
+       r"(?P<value>[A-Z][\w'’&.-]{0,40}(?:[ \t]+[\w'’&.-]{1,40}){0,5})"),
     _p("PERSON", "greeting-or-signature",
        rf"(?m)(?:^|\n)(?i:dear|hi|hello|hey|thanks|thank you|regards|best|sincerely|cheers)(?:,[ \t]*\n|,?[ \t]+)(?P<value>(?!I\b)[A-Z][a-z'’-]+(?:[ \t]+{_WORD})?)(?=[,.!\n]|\Z)"),
     _p("ADDRESS", "street-address",

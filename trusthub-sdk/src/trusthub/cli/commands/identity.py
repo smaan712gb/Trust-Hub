@@ -10,7 +10,6 @@ from rich.console import Console
 from rich.table import Table
 
 from trusthub.agent.trust_agent import TrustAgent
-from trusthub.constants import EntityType
 from trusthub.identity.registry import DIDRegistry
 
 app = typer.Typer(no_args_is_help=True)
@@ -40,7 +39,7 @@ def generate(
     registry = DIDRegistry()
     registry.store(agent.did_document)
 
-    console.print(f"\n[bold green]DID created successfully![/bold green]")
+    console.print("\n[bold green]DID created successfully![/bold green]")
     console.print(f"  DID:    {agent.did}")
     console.print(f"  Type:   {type}")
     console.print(f"  Level:  {level}")

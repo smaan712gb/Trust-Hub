@@ -209,7 +209,7 @@ def audit_verify(
     if data["valid"]:
         console.print(f"[bold green]Audit chain verified![/bold green] ({data['count']} entries)")
     else:
-        console.print(f"[bold red]Audit chain INVALID![/bold red]")
+        console.print("[bold red]Audit chain INVALID![/bold red]")
 
 
 # --- Ledger ---
@@ -278,4 +278,4 @@ def ledger_verify(
     if data["valid"]:
         console.print(f"[bold green]Ledger chain verified![/bold green] ({data['count']} entries)")
     else:
-        console.print(f"[bold red]Ledger chain INVALID![/bold red]")
+        console.print("[bold red]Ledger chain INVALID![/bold red]")

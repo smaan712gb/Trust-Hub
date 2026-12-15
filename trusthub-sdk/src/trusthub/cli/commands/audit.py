@@ -48,11 +48,11 @@ def verify():
 
     try:
         valid, count = verify_audit_chain()
-        console.print(f"[bold green]Audit chain verified![/bold green]")
+        console.print("[bold green]Audit chain verified![/bold green]")
         console.print(f"  Entries: {count}")
-        console.print(f"  Status:  All hashes valid, no tampering detected")
+        console.print("  Status:  All hashes valid, no tampering detected")
     except Exception as e:
-        console.print(f"[bold red]Audit chain TAMPERED![/bold red]")
+        console.print("[bold red]Audit chain TAMPERED![/bold red]")
         console.print(f"  Error: {e}")
         raise typer.Exit(1)
 

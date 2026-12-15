@@ -78,7 +78,7 @@ def show_proof(entry_id: str = typer.Argument(help="Entry ID to generate proof f
 
     try:
         proof = generate_inclusion_proof(entry_id=entry_id)
-        console.print(f"[bold green]Merkle Proof[/bold green]")
+        console.print("[bold green]Merkle Proof[/bold green]")
         console.print(f"  Leaf hash:  {proof.leaf_hash[:32]}...")
         console.print(f"  Root hash:  {proof.root_hash[:32]}...")
         console.print(f"  Leaf index: {proof.leaf_index}")

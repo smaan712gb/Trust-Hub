@@ -37,10 +37,10 @@ def test_handshake(
             decrypted = resp_sess.decrypt(encrypted)
             assert decrypted == msg
 
-        console.print(f"[green]Handshake successful![/green]")
+        console.print("[green]Handshake successful![/green]")
         console.print(f"  Session ID:  {init_sess.session_id}")
         console.print(f"  Messages:    {len(test_messages)} exchanged and verified")
-        console.print(f"  Encryption:  AES-256-GCM with ML-KEM derived keys")
+        console.print("  Encryption:  AES-256-GCM with ML-KEM derived keys")
     except Exception as e:
         console.print(f"[red]Handshake failed: {e}[/red]")
         raise typer.Exit(1)

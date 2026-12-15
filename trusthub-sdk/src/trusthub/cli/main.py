@@ -198,10 +198,10 @@ def version():
 
     console = Console()
     console.print(f"[bold green]Trust Hub SDK[/bold green] v{__version__}")
-    console.print(f"  PQC Signing: ML-DSA-44/65/87 (OpenSSL)")
-    console.print(f"  PQC KEM:     ML-KEM-768/1024 (OpenSSL), ML-KEM-512 (kyber-py)")
-    console.print(f"  Symmetric:   AES-256-GCM")
-    console.print(f"  Hybrid:      ECC P-384 + ML-DSA")
+    console.print("  PQC Signing: ML-DSA-44/65/87 (OpenSSL)")
+    console.print("  PQC KEM:     ML-KEM-768/1024 (OpenSSL), ML-KEM-512 (kyber-py)")
+    console.print("  Symmetric:   AES-256-GCM")
+    console.print("  Hybrid:      ECC P-384 + ML-DSA")
 
 
 if __name__ == "__main__":

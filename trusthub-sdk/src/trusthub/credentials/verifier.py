@@ -13,8 +13,6 @@ from trusthub.crypto.signing import PQCSigner, verifier_for
 from trusthub.exceptions import (
     CredentialExpiredError,
     CredentialRevokedError,
-    DIDNotFoundError,
-    InvalidSignatureError,
     VerificationError,
 )
 from trusthub.identity.resolver import DIDResolver

@@ -28,7 +28,7 @@ def sign_message(
     agent = TrustAgent.create(org="cli-user", entity_type="human")
     signed = agent.sign_message(message)
 
-    console.print(f"[green]Message signed successfully![/green]")
+    console.print("[green]Message signed successfully![/green]")
     console.print(f"  DID:         {agent.did}")
     console.print(f"  Algorithm:   {signed.algorithm}")
     console.print(f"  Fingerprint: {signed.signer_fingerprint}")

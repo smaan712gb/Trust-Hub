@@ -7,7 +7,7 @@ from trusthub.constants import PolicyEffect
 from trusthub.exceptions import PolicyDeniedError
 from trusthub.identity.resolver import DIDResolver
 from trusthub.policy.matching import allowed, blocked, matches
-from trusthub.policy.models import PolicyDecision, PolicyRule, PolicySet, RoleBinding
+from trusthub.policy.models import PolicyDecision, PolicyRule, PolicySet
 
 
 _ORDER = {PolicyEffect.DENY: 0, PolicyEffect.ASK: 1}  # at the same priority

@@ -28,7 +28,7 @@ from trusthub.constants import (
     ThreatSeverity,
     ThreatType,
 )
-from trusthub.exceptions import AgentQuarantinedError, BehaviorProfileError
+from trusthub.exceptions import AgentQuarantinedError
 from trusthub.adr.models import (
     BehaviorBaseline,
     BehaviorEvent,

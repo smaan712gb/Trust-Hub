@@ -11,7 +11,6 @@ from trusthub.constants import (
     RevocationType,
     MAX_DELEGATION_CHAIN_DEPTH,
 )
-from trusthub.exceptions import DelegationExpiredError
 from trusthub.ledger.models import DelegationRecord, RevocationRecord
 from trusthub.ledger.store import LedgerStore
 from trusthub.policy.matching import matches

@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import secrets
 import sqlite3
-import json
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -15,7 +14,6 @@ from trusthub.billing.models import (
     ENTITLED_STATUSES,
     KeyScope,
     FREE_TRIAL_DAYS,
-    TIER_LIMITS,
 )
 
 
