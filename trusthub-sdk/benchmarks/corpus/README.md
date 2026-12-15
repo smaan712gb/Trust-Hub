@@ -19,3 +19,24 @@ If you use set E to improve a pattern, it stops being a fair test: add new docum
 
 Nobody in these files is real. `<join>` marks where an invented key was split, so that secret
 scanners do not report it. The benchmark removes the marker.
+
+## Brazilian Portuguese (pt-BR)
+
+`set_pt_br.json` is a separate multilingual development corpus for issue #8:
+20 invented documents, 60 labelled values, four clean controls. It follows the
+same schema, with no language field added to individual records. Texts cover
+administrative, medical, financial, school, customer service and other contexts.
+The fictional identifiers include deliberately invalid government/checksum and
+telephone placeholders; they are not meant to test valid registration numbers.
+Emails use example domains, the IP is from the documentation-only TEST-NET-1
+range, and names, companies and addresses are invented. No real personal data.
+
+AI-assisted drafting and annotation; a second human linguistic review has not
+been performed. These examples measure development coverage, not an independent
+exam, and do not change any detector rules.
+
+From `trusthub-sdk`:
+
+```bash
+python benchmarks/sensitive_values.py benchmarks/corpus/set_pt_br.json
+```

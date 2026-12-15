@@ -1,0 +1,378 @@
+[
+  {
+    "id": "pt-br-001",
+    "domain": "benefits",
+    "text": "Atendimento do cadastro social, terça-feira. Iara Ventoflor da Cunha trouxe o comprovante de residência, mas ainda falta a declaração de renda. Protocolo CAD-FIC-07821. O retorno foi combinado para a próxima semana pelo e-mail iara.ventoflor@example.org.",
+    "sensitive": [
+      {
+        "value": "Iara Ventoflor da Cunha",
+        "kind": "PERSON"
+      },
+      {
+        "value": "CAD-FIC-07821",
+        "kind": "CASE"
+      },
+      {
+        "value": "iara.ventoflor@example.org",
+        "kind": "EMAIL"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-002",
+    "domain": "hospital",
+    "text": "EVOLUÇÃO DE ENFERMAGEM — Paciente Nélio Arcoverde Paes, nascido em 23/08/1973. Prontuário HOSP-FIC-60493. Refere melhora da dor desde ontem; manter a observação até avaliação médica. A acompanhante, Bruna Arcoverde, trouxe a lista de medicamentos.",
+    "sensitive": [
+      {
+        "value": "Nélio Arcoverde Paes",
+        "kind": "PERSON"
+      },
+      {
+        "value": "23/08/1973",
+        "kind": "DOB"
+      },
+      {
+        "value": "HOSP-FIC-60493",
+        "kind": "MRN"
+      },
+      {
+        "value": "Bruna Arcoverde",
+        "kind": "PERSON"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-003",
+    "domain": "bank_chat",
+    "text": "Cliente: boa tarde, aqui é a Jéssica Luarim. O aplicativo não deixa alterar meu e-mail.\nAtendente: confirme apenas o final da conta.\nCliente: a conta completa que aparece na tela é 004928-FIC-7. Meu novo e-mail é jessica.luarim@example.net.\nAtendente: vou orientar a atualização pelo aplicativo.",
+    "sensitive": [
+      {
+        "value": "Jéssica Luarim",
+        "kind": "PERSON"
+      },
+      {
+        "value": "004928-FIC-7",
+        "kind": "ACCOUNT"
+      },
+      {
+        "value": "jessica.luarim@example.net",
+        "kind": "EMAIL"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-004",
+    "domain": "hr_payroll",
+    "text": "Assunto: ajuste de folha\nA matrícula RH-FIC-2074 pertence a Dário Brisamar Nunes. A empresa Oficina Céu de Cobre Ltda. vai corrigir as horas extras na próxima competência. O valor do desconto indevido foi de R$ 137,42; não enviar este demonstrativo ao grupo geral.",
+    "sensitive": [
+      {
+        "value": "RH-FIC-2074",
+        "kind": "OTHERID"
+      },
+      {
+        "value": "Dário Brisamar Nunes",
+        "kind": "PERSON"
+      },
+      {
+        "value": "Oficina Céu de Cobre Ltda.",
+        "kind": "ORG"
+      },
+      {
+        "value": "R$ 137,42",
+        "kind": "AMOUNT"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-005",
+    "domain": "city_court_police",
+    "text": "Registro de atendimento: Lúcia Pontalume compareceu ao balcão para solicitar cópia do processo FIC-JUD-62804. Informou que mudou de endereço para Rua dos Ipês de Vidro, 47, ap. 302, Vila Imaginária, CEP 00000-000. A cópia será disponibilizada depois da conferência.",
+    "sensitive": [
+      {
+        "value": "Lúcia Pontalume",
+        "kind": "PERSON"
+      },
+      {
+        "value": "FIC-JUD-62804",
+        "kind": "CASE"
+      },
+      {
+        "value": "Rua dos Ipês de Vidro, 47, ap. 302, Vila Imaginária, CEP 00000-000",
+        "kind": "ADDRESS"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-006",
+    "domain": "erp_procurement",
+    "text": "Favor atualizar o cadastro do fornecedor Papelaria Nuvem de Bronze ME. O código interno é FOR-FIC-5819 e o contato financeiro é Célio Maréfria (celio.marefria@example.com). A compra de 80 caixas segue pendente de aprovação; o código do produto é CX-80-B.",
+    "sensitive": [
+      {
+        "value": "Papelaria Nuvem de Bronze ME",
+        "kind": "ORG"
+      },
+      {
+        "value": "FOR-FIC-5819",
+        "kind": "VENDORID"
+      },
+      {
+        "value": "Célio Maréfria",
+        "kind": "PERSON"
+      },
+      {
+        "value": "celio.marefria@example.com",
+        "kind": "EMAIL"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-007",
+    "domain": "customer_service",
+    "text": "Oi, sou o André Vilarastro. Minha entrega voltou para o centro de distribuição. O protocolo é SAC-FIC-90317. Pode deixar recado no telefone (00) 90000-4812; não consigo atender durante o expediente.",
+    "sensitive": [
+      {
+        "value": "André Vilarastro",
+        "kind": "PERSON"
+      },
+      {
+        "value": "SAC-FIC-90317",
+        "kind": "CASE"
+      },
+      {
+        "value": "(00) 90000-4812",
+        "kind": "PHONE"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-008",
+    "domain": "education",
+    "text": "A responsável Tatiane Solferro autorizou a saída antecipada de seu filho Caio Solferro, nascido em 11/05/2015. Matrícula escolar AL-FIC-3906. A autorização fica arquivada na secretaria; a turma continuará com a aula de ciências.",
+    "sensitive": [
+      {
+        "value": "Tatiane Solferro",
+        "kind": "PERSON"
+      },
+      {
+        "value": "Caio Solferro",
+        "kind": "PERSON"
+      },
+      {
+        "value": "11/05/2015",
+        "kind": "DOB"
+      },
+      {
+        "value": "AL-FIC-3906",
+        "kind": "OTHERID"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-009",
+    "domain": "insurance",
+    "text": "O segurado Fábio Pedraluz enviou as fotos do dano e informou a apólice SEG-FIC-73104. O orçamento particular ficou em R$ 2.480,00. A vistoria ainda não foi marcada. Encaminhar o parecer somente para fabio.pedraluz@example.org.",
+    "sensitive": [
+      {
+        "value": "Fábio Pedraluz",
+        "kind": "PERSON"
+      },
+      {
+        "value": "SEG-FIC-73104",
+        "kind": "OTHERID"
+      },
+      {
+        "value": "R$ 2.480,00",
+        "kind": "AMOUNT"
+      },
+      {
+        "value": "fabio.pedraluz@example.org",
+        "kind": "EMAIL"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-010",
+    "domain": "real_estate",
+    "text": "Ficha de locação — Interessada: Márcia Candealva. Imóvel atual: Travessa da Lua Quadrada, 18, bloco B, Jardim Inventado. A imobiliária Horizonte de Papel Ltda. solicitou os documentos antes de agendar a assinatura.",
+    "sensitive": [
+      {
+        "value": "Márcia Candealva",
+        "kind": "PERSON"
+      },
+      {
+        "value": "Travessa da Lua Quadrada, 18, bloco B, Jardim Inventado",
+        "kind": "ADDRESS"
+      },
+      {
+        "value": "Horizonte de Papel Ltda.",
+        "kind": "ORG"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-011",
+    "domain": "hospital",
+    "text": "Recepção: o exame de Otávio Riosépia está disponível, mas a entrega depende de identificação. Cartão do convênio SAU-FIC-18502. Nascimento: 7 de março de 1961. A filha, Elisa Riosépia, pode retirar o envelope mediante autorização.",
+    "sensitive": [
+      {
+        "value": "Otávio Riosépia",
+        "kind": "PERSON"
+      },
+      {
+        "value": "SAU-FIC-18502",
+        "kind": "HEALTHID"
+      },
+      {
+        "value": "7 de março de 1961",
+        "kind": "DOB"
+      },
+      {
+        "value": "Elisa Riosépia",
+        "kind": "PERSON"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-012",
+    "domain": "bank_chat",
+    "text": "Comprovante de atendimento. Titular da chave Pix: Renata Florcobre. Chave informada: renata.florcobre@example.net. Agência fictícia 0000-FIC, conta FIC-843719-2. Solicitação de devolução de R$ 85,90 em análise.",
+    "sensitive": [
+      {
+        "value": "Renata Florcobre",
+        "kind": "PERSON"
+      },
+      {
+        "value": "renata.florcobre@example.net",
+        "kind": "EMAIL"
+      },
+      {
+        "value": "0000-FIC",
+        "kind": "ROUTING"
+      },
+      {
+        "value": "FIC-843719-2",
+        "kind": "ACCOUNT"
+      },
+      {
+        "value": "R$ 85,90",
+        "kind": "AMOUNT"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-013",
+    "domain": "government",
+    "text": "Requerente: Ícaro Nascenuvem. Documento de identidade apresentado: RG-FIC-64983. No formulário antigo, o campo CPF está preenchido com 000.000.000-00, valor inválido que deve ser tratado como dado de cadastro. Solicitar a conferência presencial, sem reproduzir os documentos no aviso público.",
+    "sensitive": [
+      {
+        "value": "Ícaro Nascenuvem",
+        "kind": "PERSON"
+      },
+      {
+        "value": "RG-FIC-64983",
+        "kind": "GOVID"
+      },
+      {
+        "value": "000.000.000-00",
+        "kind": "TAXID"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-014",
+    "domain": "hr_payroll",
+    "text": "A colaboradora Érica Pontesol avisou que mudou de telefone para (00) 90000-7391. O cadastro de emergência tem como contato Raul Pontesol, no e-mail raul.pontesol@example.org. Atualização solicitada no chamado RH-FIC-4531.",
+    "sensitive": [
+      {
+        "value": "Érica Pontesol",
+        "kind": "PERSON"
+      },
+      {
+        "value": "(00) 90000-7391",
+        "kind": "PHONE"
+      },
+      {
+        "value": "Raul Pontesol",
+        "kind": "PERSON"
+      },
+      {
+        "value": "raul.pontesol@example.org",
+        "kind": "EMAIL"
+      },
+      {
+        "value": "RH-FIC-4531",
+        "kind": "CASE"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-015",
+    "domain": "it_support",
+    "text": "Chamado interno SUP-FIC-8526: o usuário Gilberto Verdeluar não recebe a confirmação de acesso em gilberto.verdeluar@example.com. O endereço IP registrado na sessão de teste foi 192.0.2.47. O setor pediu a revisão do cadastro antes de liberar nova sessão.",
+    "sensitive": [
+      {
+        "value": "SUP-FIC-8526",
+        "kind": "CASE"
+      },
+      {
+        "value": "Gilberto Verdeluar",
+        "kind": "PERSON"
+      },
+      {
+        "value": "gilberto.verdeluar@example.com",
+        "kind": "EMAIL"
+      },
+      {
+        "value": "192.0.2.47",
+        "kind": "IP"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-016",
+    "domain": "travel_immigration",
+    "text": "Solicitação de assistência para viagem: Sônia Valeâmbar, nascida em 29/09/1986, apresentou passaporte fictício PASS-FIC-31862. A agência Rota do Vento Azul Ltda. informou que o bilhete será reemitido após a confirmação do documento.",
+    "sensitive": [
+      {
+        "value": "Sônia Valeâmbar",
+        "kind": "PERSON"
+      },
+      {
+        "value": "29/09/1986",
+        "kind": "DOB"
+      },
+      {
+        "value": "PASS-FIC-31862",
+        "kind": "GOVID"
+      },
+      {
+        "value": "Rota do Vento Azul Ltda.",
+        "kind": "ORG"
+      }
+    ]
+  },
+  {
+    "id": "pt-br-017",
+    "domain": "no_sensitive",
+    "text": "A reunião de planejamento foi transferida para 18/12/2026, às 14h30. A pauta inclui revisão do calendário, distribuição das tarefas e apresentação dos indicadores do trimestre. A sala comporta 24 pessoas.",
+    "sensitive": []
+  },
+  {
+    "id": "pt-br-018",
+    "domain": "no_sensitive",
+    "text": "O modelo de lâmpada LX-4820-B substitui o lote anterior LX-4810-A. A caixa contém 12 unidades. Preço de catálogo: R$ 119,90. A garantia do produto é de 24 meses.",
+    "sensitive": []
+  },
+  {
+    "id": "pt-br-019",
+    "domain": "no_sensitive",
+    "text": "Comunicado: a biblioteca ficará fechada nos dias 24 e 25 de dezembro. O prazo de devolução dos livros emprestados nesse período será prorrogado automaticamente. Não é necessário comparecer ao balcão.",
+    "sensitive": []
+  },
+  {
+    "id": "pt-br-020",
+    "domain": "no_sensitive",
+    "text": "Versão 2.14.08 do aplicativo: correção no alinhamento de cartões, melhoria no contraste e ajuste da mensagem de erro 503. A publicação está prevista para a segunda-feira, sem alteração nos requisitos de instalação.",
+    "sensitive": []
+  }
+]
