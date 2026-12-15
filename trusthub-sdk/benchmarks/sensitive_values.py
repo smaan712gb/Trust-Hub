@@ -9,6 +9,8 @@ Only synthetic data should ever be in it. These set-ups are measured:
     strict     the same, also hiding every long number, code, amount and full date
     + model    strict patterns, no names on file, plus a language model on this computer
                (--local-model NAME, through Ollama)
+    baselines  open-source detectors for comparison, alone and with strict patterns
+               (--baseline presidio spacy:en_core_web_lg, see baselines.py)
 
     python benchmarks/sensitive_values.py corpus.json --out sensitive_values.json
 """
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import statistics
 import time
 from collections import Counter, defaultdict
@@ -82,11 +85,13 @@ def measure(corpus: list[dict], resolvers, show: int = 0) -> dict:
         "documents": len(corpus), "stopped_by_an_error": refused, "sensitive_values": total.total(), "hidden": found.total(),
         "hidden_percent": round(100 * found.total() / total.total(), 1),
         "documents_with_nothing_missed": perfect,
+        "names_hidden": f"{found['PERSON'] + found['ORG']}/{total['PERSON'] + total['ORG']}",
         "by_kind": {k: f"{found[k]}/{n}" for k, n in total.most_common()},
         "by_domain": {k: f"{a}/{b}" for k, (a, b) in by_domain.items()},
         "hidden_needlessly": false_hits.total(), "hidden_needlessly_by_kind": dict(false_hits),
         "documents_without_sensitive_values": clean_documents,
         "of_those_changed_needlessly": altered_clean,
+        "mean_ms": round(statistics.mean(took), 2),
         "median_ms": round(statistics.median(took), 2), "slowest_ms": round(max(took), 2),
     }
 
@@ -97,6 +102,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--show", type=int, default=0, help="print this many misses")
     parser.add_argument("--local-model", nargs="*", default=[], help="Ollama model names")
+    parser.add_argument("--baseline", nargs="*", default=[],
+                        help="presidio, presidio-org or spacy:MODEL (optional, see baselines.py)")
     options = parser.parse_args()
     # Invented keys are stored in two halves, so secret scanners do not report them
     corpus = json.loads(options.corpus.read_text(encoding="utf-8").replace("<join>", ""))
@@ -113,6 +120,17 @@ def main() -> None:
         "strict_and_names_on_file": measure(
             corpus, [PatternResolver(EVERYTHING, strict=True), KnownValuesResolver(names)], options.show),
     }
+    if options.baseline:
+        from baselines import baseline, versions
+
+        result["machine"] = {"cpu": platform.processor(), "system": platform.platform(),
+                             "python": platform.python_version(), **versions()}
+    for name in options.baseline:
+        resolver = baseline(name)
+        label = name.replace(":", "_")
+        result[f"{label}_alone"] = measure(corpus, [resolver])
+        result[f"strict_and_{label}"] = measure(
+            corpus, [PatternResolver(EVERYTHING, strict=True), resolver], options.show)
     for model in options.local_model:
         result[f"strict_and_local_model_{model}"] = measure(
             corpus, [PatternResolver(EVERYTHING, strict=True), LocalModelResolver(model)], options.show)
