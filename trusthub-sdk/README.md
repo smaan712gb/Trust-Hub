@@ -57,6 +57,49 @@ with vault.session(agent) as session:
 It does not find everything: see the [scores](../CHALLENGE.md). A longer example with two-person
 approval and streaming is in [`examples/trust_vault.py`](examples/trust_vault.py).
 
+### Find people and companies without a customer list
+
+`LocalNameResolver` runs the [Horizon Labs PII Redactor](https://huggingface.co/Horizon-Labs/pii-redactor-base)
+on CPU. It only uses the person and organization labels. Combine it with the regular patterns.
+The default resolvers do not load this model.
+
+From the repository root, install the extra and fetch two files once (about 675 MB).
+The model is Apache-2.0. Its training data includes CC BY 4.0 data from ai4privacy and NVIDIA.
+Keep the [model card and attribution](https://huggingface.co/Horizon-Labs/pii-redactor-base/blob/7f191a76e1365a9a54df1b617339835ff7e382d2/README.md)
+with any redistribution.
+
+```bash
+python -m pip install -e "./trusthub-sdk[local-names]"
+model="$HOME/.cache/trusthub/local-names"
+source_url=https://huggingface.co/Horizon-Labs/pii-redactor-base/resolve/7f191a76e1365a9a54df1b617339835ff7e382d2
+mkdir -p "$model/onnx"
+curl -fL "$source_url/tokenizer.json" -o "$model/tokenizer.json"
+curl -fL "$source_url/onnx/model_quantized.onnx" -o "$model/onnx/model_quantized.onnx"
+```
+
+The resolver checks both hashes before use. Inference works offline. Loading the resolver
+disables ONNX Runtime telemetry for this process. Load it once and reuse it.
+
+```python
+from pathlib import Path
+from trusthub.vault import LocalNameResolver, PatternResolver
+
+names = LocalNameResolver(Path.home() / ".cache/trusthub/local-names")
+resolvers = [PatternResolver(strict=True), names]  # pass to TrustVault
+```
+
+Check the `strict_and_local_names` row on invented documents. The timer includes tokenization
+and detection for each document. It excludes loading the model. The other rows are comparisons.
+
+```bash
+cd trusthub-sdk
+python benchmarks/sensitive_values.py benchmarks/corpus/set_d.json --local-names "$model"
+```
+
+The detector can miss unfamiliar companies, join adjacent names or hide ordinary words.
+Long text needs multiple overlapping model windows and takes longer. Check your own examples
+before relying on it.
+
 ## Issue and check a credential
 
 ```python
