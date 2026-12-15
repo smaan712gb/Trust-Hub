@@ -231,6 +231,10 @@ class VaultAccessDeniedError(VaultError):
     """The identity may not use the vault this way."""
 
 
+class VaultReleaseError(VaultAccessDeniedError):
+    """A message holds values that may not go to this recipient without a person's approval."""
+
+
 class VaultApprovalError(VaultError):
     """A restore approval is missing, expired, reused or for different content."""
 

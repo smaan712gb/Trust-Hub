@@ -1,5 +1,5 @@
 import { apiClient } from "../api-client";
-import type { Approval, DecisionEntry } from "../types/approvals";
+import type { Approval, DecisionEntry, GuardedComputer } from "../types/approvals";
 
 export const DECISIONS_EXPORT = "/api/gateway/console/aarts/decisions/export";
 
@@ -10,5 +10,8 @@ export const approvalsApi = {
     apiClient.post<Approval>(`/console/aarts/approvals/${encodeURIComponent(id)}`, { person, approve }),
   decisions: (before?: number) =>
     apiClient.get<{ entries: DecisionEntry[] }>("/console/aarts/decisions", { limit: 25, before }),
+  guards: () => apiClient.get<{ guards: GuardedComputer[] }>("/console/aarts/guards"),
+  agree: (agent: string, person: string, seen: string) =>
+    apiClient.post(`/console/aarts/guards/${encodeURIComponent(agent)}/agree`, { person, seen }),
   receipt: () => apiClient.get<{ n: number }>("/console/aarts/decisions/receipt"),
 };

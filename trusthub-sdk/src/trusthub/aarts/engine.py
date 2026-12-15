@@ -8,11 +8,22 @@ from __future__ import annotations
 import logging
 import re
 import sqlite3
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
+from trusthub.aarts.approvals import ApprovalError, ApprovalStore
+from trusthub.aarts.models import (
+    AARTSPolicy,
+    AARTSRequest,
+    AARTSResponse,
+    RuntimeContext,
+)
+from trusthub.adr.detector import BehaviorMonitor
+from trusthub.adr.models import BehaviorEvent
+from trusthub.adr.responder import IncidentResponder
 from trusthub.constants import (
     AARTS_DEFAULT_ON_ENGINE_FAILURE,
     AARTSDecision,
@@ -21,21 +32,9 @@ from trusthub.constants import (
     PolicyEffect,
     ResponseAction,
 )
-from trusthub.exceptions import AARTSEngineFailureError, AARTSPolicyViolationError
-from trusthub.adr.detector import BehaviorMonitor
-from trusthub.adr.models import BehaviorEvent
-from trusthub.adr.responder import IncidentResponder
-from trusthub.aarts.approvals import ApprovalError, ApprovalStore
-from trusthub.aarts.models import (
-    AARTSPolicy,
-    AARTSRequest,
-    AARTSResponse,
-    RuntimeContext,
-)
 from trusthub.identity.resolver import DIDResolver
 from trusthub.policy.engine import PolicyEngine
 from trusthub.policy.matching import allowed, blocked, check_text
-from trusthub.policy.models import PolicyRule
 from trusthub.skillid.registry import SkillRegistry
 
 logger = logging.getLogger(__name__)
@@ -71,6 +70,7 @@ class SecurityEngine:
         rules: PolicyEngine | None = None,
         approvals: ApprovalStore | None = None,
         record: Callable[[RuntimeContext, AARTSResponse], object] | None = None,
+        past: Callable[[str, str, int], int | None] | None = None,
     ) -> None:
         """With ``policy_path``, policies are kept in that SQLite file and survive a restart.
 
@@ -88,7 +88,14 @@ class SecurityEngine:
 
         ``record`` is called with every answer. If it fails, the request is refused: nothing is
         allowed without a trace.
+
+        ``past`` tells how often an identity was allowed what a limit counts, in so many minutes,
+        such as ``DecisionLog.uses``. Without it, a rule with a limit always applies. What
+        ``record`` writes has to count there, see ``PolicyEngine.limits``.
         """
+        # Deciding and recording are one step: two at once could both be the last one allowed
+        self._one_by_one = threading.RLock()
+        self._past = past
         self._approvals = approvals
         self._record = record
         self._rules = rules
@@ -135,6 +142,10 @@ class SecurityEngine:
         Returns ALLOW if all policies pass, NEEDS_APPROVAL if a person has to say yes first,
         DENY/MODIFY/QUARANTINE otherwise. On any internal error, returns DENY (deny-by-default).
         """
+        with self._one_by_one:
+            return self._answer_and_record(request)
+
+    def _answer_and_record(self, request: AARTSRequest) -> AARTSResponse:
         response = self._answer(request)
         if self._record is None:
             return response
@@ -289,27 +300,41 @@ class SecurityEngine:
         ask = None
         for entity_type in self._entity_types(ctx) if self._rules else ():
             decision = self._rules.evaluate(
-                ctx.identity_did, ctx.action, ctx.resource, entity_type=entity_type.value
+                ctx.identity_did, ctx.action, ctx.resource, entity_type=entity_type.value,
+                outside=None if ctx.outside is None else bool(ctx.outside),
+                past=partial(self._past, ctx.identity_did) if self._past else None,
             )
             rule = decision.matched_rule
             if decision.effect == PolicyEffect.DENY:
-                why = f"refused by rule '{rule.name}'" if rule else "no rule allows it"
+                why = "no rule allows it"
+                if rule:
+                    why = f"refused by rule '{rule.name}'{rule.condition}"
                 return AARTSDecision.DENY, f"{_what(ctx)}: {why}", None
             if decision.effect == PolicyEffect.ASK and (
                 ask is None or rule.approvals > ask.approvals
             ):
                 ask = rule
-        if ask is None:
-            return AARTSDecision.ALLOW, "All policies passed", None
-        return self._ask_a_person(ctx, ask)
+        why = [f"rule '{ask.name}'{ask.condition}"] if ask else []
+        if ctx.ask_person:
+            why.append(ctx.ask_person)
+        tool_text = ""
+        if ctx.tool and self._approvals and (problem := self._approvals.tool_problem(ctx)):
+            why.append(problem)
+            tool_text = ctx.tool_text
+        answer = AARTSDecision.ALLOW, "All policies passed", None
+        if why:
+            answer = self._ask_a_person(ctx, "; ".join(why), ask.approvals if ask else 1, tool_text)
+        if ctx.tool and self._approvals and answer[0] == AARTSDecision.ALLOW:
+            self._approvals.remember_tool(ctx)
+        return answer
 
     def _ask_a_person(
-        self, ctx: RuntimeContext, rule: PolicyRule
+        self, ctx: RuntimeContext, why: str, needed: int, tool_text: str
     ) -> tuple[AARTSDecision, str, str | None]:
         if self._approvals is None:
             return AARTSDecision.DENY, f"{_what(ctx)}: nobody can be asked here", None
         if ctx.approval_id:
-            used = self._approvals.use(ctx.approval_id, ctx, rule.approvals)
+            used = self._approvals.use(ctx.approval_id, ctx, needed)
             if used:
                 people = " and ".join(v["person"] for v in used.votes)
                 return AARTSDecision.ALLOW, f"Approved by {people}", used.approval_id
@@ -317,12 +342,13 @@ class SecurityEngine:
                 return (AARTSDecision.DENY,
                         f"{_what(ctx)}: the approval is not valid for exactly this request", None)
         try:
-            asked = self._approvals.ask(ctx, rule.name, rule.approvals, ctx.key_id)
+            asked = self._approvals.ask(ctx, why, needed, ctx.key_id, tool_text)
         except ApprovalError as e:
             return AARTSDecision.DENY, f"{_what(ctx)}: {e}", None
         people = "two people have" if asked.needed == 2 else "a person has"
         return (AARTSDecision.NEEDS_APPROVAL,
-                f"{_what(ctx)}: {people} to approve it, rule '{rule.name}'", asked.approval_id)
+                f"{_what(ctx)}: {people} to approve it, {why}",
+                asked.approval_id)
 
     def _entity_types(self, ctx: RuntimeContext) -> set[EntityType]:
         types = {ctx.entity_type}

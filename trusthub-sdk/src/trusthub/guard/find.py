@@ -88,8 +88,21 @@ def _has_hook(settings: dict) -> bool:
         for group in (groups if isinstance(groups, list) else ()))
 
 
+def other_programs(home: Path) -> dict[str, Path]:
+    """Where the programs other than Claude Code keep their MCP servers."""
+    apps = _apps(home)
+    return {
+        "Claude Desktop": apps / "Claude" / "claude_desktop_config.json",
+        "Cursor": home / ".cursor" / "mcp.json",
+        "VS Code": apps / "Code" / "User" / "mcp.json",
+        "Windsurf": home / ".codeium" / "windsurf" / "mcp_config.json",
+        "Codex": home / ".codex" / "config.toml",
+        "Gemini CLI": home / ".gemini" / "settings.json",
+    }
+
+
 def find(home: Path, project: Path | None = None, managed: Path | None = None) -> list[Found]:
-    apps, managed = _apps(home), managed or _managed()
+    managed = managed or _managed()
     found: list[Found] = []
 
     def read(program: str, path: Path) -> dict | None:
@@ -135,16 +148,12 @@ def find(home: Path, project: Path | None = None, managed: Path | None = None) -
         states.append((path, read("Claude Code", path) or {}, covered(user, *here)))
     for path, state, hook in states:
         for name, server in _servers(state):
-            found.append(Found("Claude Code", name, str(path), hook or _has_guard(server)))
+            wrapped = _has_guard(server)
+            found.append(Found(
+                "Claude Code", name, str(path), hook or wrapped, "" if wrapped or not hook else
+                "each use is checked, but a changed tool description is not noticed"))
 
-    for program, path in {
-        "Claude Desktop": apps / "Claude" / "claude_desktop_config.json",
-        "Cursor": home / ".cursor" / "mcp.json",
-        "VS Code": apps / "Code" / "User" / "mcp.json",
-        "Windsurf": home / ".codeium" / "windsurf" / "mcp_config.json",
-        "Codex": home / ".codex" / "config.toml",
-        "Gemini CLI": home / ".gemini" / "settings.json",
-    }.items():
+    for program, path in other_programs(home).items():
         data = read(program, path)
         if data is None:
             continue

@@ -75,6 +75,9 @@ class AddRuleRequest(BaseModel):
     effect: Annotated[PolicyEffect, BeforeValidator(_lower)] = PolicyEffect.ALLOW
     priority: int = 100
     approvals: int = Field(default=1, ge=1, le=2)
+    over: int = Field(default=0, ge=0, le=10_000)
+    minutes: int = Field(default=60, ge=1, le=1_440)
+    after_outside: bool = False
 
 
 class AddRoleRequest(BaseModel):

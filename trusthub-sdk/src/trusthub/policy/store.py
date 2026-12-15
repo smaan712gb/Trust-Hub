@@ -57,6 +57,11 @@ class PolicyStore:
             conn.execute(
                 "ALTER TABLE policy_rules ADD COLUMN approvals INTEGER NOT NULL DEFAULT 0"
             )
+        for column in ("over INTEGER NOT NULL DEFAULT 0", "minutes INTEGER NOT NULL DEFAULT 60",
+                       "after_outside INTEGER NOT NULL DEFAULT 0"):
+            # An older version does not know these conditions, so for it the rule always refuses
+            if column.split()[0] not in columns:
+                conn.execute(f"ALTER TABLE policy_rules ADD COLUMN {column}")
         # Deleting the last rule must not turn a "refuse by default" policy back into none
         for table in ("policy_rules", "policy_roles", "policy_bindings"):
             conn.execute(
@@ -86,10 +91,11 @@ class PolicyStore:
         conn = self._connect()
         conn.execute(
             "INSERT OR REPLACE INTO policy_rules"
-            " (name, subject, action, resource, effect, priority, approvals)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            " (name, subject, action, resource, effect, priority, approvals, over,"
+            " minutes, after_outside) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (rule.name, rule.subject, rule.action, rule.resource, effect.value,
-             rule.priority, rule.approvals if asks else 0),
+             rule.priority, rule.approvals if asks else 0, rule.over, rule.minutes,
+             rule.after_outside),
         )
         conn.commit()
         conn.close()
@@ -106,13 +112,15 @@ class PolicyStore:
         """List all stored rules."""
         conn = self._connect()
         rows = conn.execute(
-            "SELECT name, subject, action, resource, effect, priority, approvals FROM policy_rules"
+            "SELECT name, subject, action, resource, effect, priority, approvals, over, minutes,"
+            " after_outside FROM policy_rules"
         ).fetchall()
         conn.close()
         return [
             PolicyRule(name=r[0], subject=r[1], action=r[2], resource=r[3],
                       effect=PolicyEffect.ASK if r[6] else PolicyEffect(r[4]),
-                      priority=r[5], approvals=r[6] or 1)
+                      priority=r[5], approvals=r[6] or 1, over=r[7], minutes=r[8],
+                      after_outside=bool(r[9]))
             for r in rows
         ]
 

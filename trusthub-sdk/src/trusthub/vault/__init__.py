@@ -7,6 +7,7 @@ propose harmful actions, so keep using policies, least privilege and approvals.
 """
 
 from trusthub.vault.audit import VaultAuditReport, verify_vault_audit
+from trusthub.vault.owners import RecordOwner
 from trusthub.vault.resolvers import (
     AMOUNT_PATTERNS,
     DEFAULT_PATTERNS,
@@ -40,6 +41,7 @@ __all__ = [
     "LocalModelResolver",
     "MODEL_NOTE",
     "PatternResolver",
+    "RecordOwner",
     "STRICT_PATTERNS",
     "SemanticTokenizer",
     "SensitivityResolver",

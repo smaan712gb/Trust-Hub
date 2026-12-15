@@ -10,6 +10,19 @@ export interface Approval {
   votes: { person: string; approve: boolean; at: number; this_key: boolean }[];
   asked_at: number;
   expires_at: number;
+  facts?: Record<string, string>;
+  outside?: string[] | null;
+  first_time?: boolean | null;
+  tool_text?: string;
+}
+
+export interface GuardedComputer {
+  agent: string;
+  reported_at: number;
+  silent: boolean;
+  code: string; // names exactly this report, so nobody agrees with a newer one unseen
+  things: Record<string, string>;
+  changes: string[];
 }
 
 export interface DecisionEntry {

@@ -27,19 +27,21 @@ from trusthub.exceptions import (
     TrustHubError,
     VaultAccessDeniedError,
     VaultApprovalError,
+    VaultReleaseError,
 )
 from trusthub.identity.resolver import DIDResolver
 from trusthub.ledger.store import LedgerStore
 from trusthub.policy.engine import PolicyEngine
 from trusthub.policy.models import PolicyRule, PolicySet
 from trusthub.vault.audit import VaultAudit, signer_for
+from trusthub.vault.owners import RecordOwner, other_sites, owned_values, plain
 from trusthub.vault.resolvers import SensitivityResolver
 from trusthub.vault.streaming import StreamingDetokenizer
 from trusthub.vault.tokenizer import SemanticTokenizer
 from trusthub.vault.tokens import TOKEN, TokenVault
 
 TOKENIZE, DETOKENIZE, APPROVE = "vault:tokenize", "vault:detokenize", "vault:approve"
-LOOKUP = "vault:lookup"
+LOOKUP, RELEASE = "vault:lookup", "vault:release"
 APPROVAL_TYPE = "VaultRestoreApproval"
 
 # Never restores a value, whatever the policy says: this is what keeps the model blind
@@ -74,12 +76,14 @@ class TrustVault:
         resolver: The deployment's identity registry. It decides who counts as a person.
         ledger: Where the signed events go.
         policy: Rules for ``vault:tokenize``, ``vault:detokenize`` and ``vault:approve`` on
-            resources such as ``vault:SSN``, and ``vault:lookup`` on ``tool:<name>``.
+            resources such as ``vault:SSN``, ``vault:lookup`` on ``tool:<name>``, and
+            ``vault:release`` on ``vault:SSN`` for what may go to its owner unasked.
         responder: Threat detection. A quarantined identity loses access at once.
         resolvers: What counts as sensitive. Defaults to the built-in patterns and
             well-known field names.
         approvals_required: How many different people must approve a restore by the service.
         trust_score: Optional score lookup, used with ``min_trust_score``.
+        own_sites: Your web sites, such as ``example.org``, for ``VaultSession.release``.
     """
 
     def __init__(
@@ -93,6 +97,7 @@ class TrustVault:
         approvals_required: int = 1,
         trust_score: Callable[[str], float] | None = None,
         min_trust_score: float = 0.0,
+        own_sites: Sequence[str] = (),
     ) -> None:
         if approvals_required < 1:
             raise ValueError("At least one approval is required")
@@ -105,6 +110,7 @@ class TrustVault:
         self.approvals_required = approvals_required
         self._trust_score = trust_score
         self._min_trust_score = min_trust_score
+        self.own_sites = tuple(own_sites)
         if self.entity_type(service.did) != EntityType.ORGANIZATION:
             raise ValueError("The service identity must have entity type 'organization'")
 
@@ -172,6 +178,17 @@ class VaultSession:
     def tokenize(self, data: Any) -> Any:
         """Replace sensitive values in text or JSON-like data before it is sent anywhere."""
         return self._tokenize(self._tokenizer.tokenize, data)
+
+    def tokenize_records(self, data: Any, owner: RecordOwner) -> Any:
+        """The same for records from your own systems, and remember whose values they are.
+
+        Values learned here can later go to the person they belong to with ``release``. Never
+        use it for data that somebody else could have written, such as a ticket or a web page.
+        """
+        clean = self.tokenize(data)
+        for token, whose in owned_values(data, clean, owner):
+            self._tokens.belongs_to(token, whose)
+        return clean
 
     def tokenize_csv(self, text: str) -> str:
         """Replace sensitive values in a CSV table whose first row holds the column names."""
@@ -288,6 +305,76 @@ class VaultSession:
         )
         return restored
 
+    def release(self, service: TrustAgent, content: Any, to: str | Sequence[str]) -> Any:
+        """Restore an outgoing message if every hidden value in it is the recipient's own.
+
+        No person is asked, so this does not depend on anybody noticing that Ann's letter
+        holds Bob's number. It works on what the message holds, not on why the agent wrote it,
+        so it also holds when the agent follows somebody else's instructions.
+
+        Every value must come from ``tokenize_records``, every address in ``to`` must be one
+        of its owner's, your policy must allow this agent ``vault:release`` on its kind, such
+        as ``vault:PHONE``, which the default policy does not, and the message may name no web
+        site but your own. It can be text, Markdown, or HTML with simple tags only, so put your
+        own design and pictures around it afterwards. Otherwise it raises ``VaultReleaseError``:
+        refuse the message, or ask a person, with ``explain`` to show them why, and use
+        ``restore``.
+
+        It does not see values that were never hidden. Send exactly what it returns, to exactly
+        these addresses, and do not join texts that you passed in separately.
+        """
+        vault = self._vault
+        vault.authenticate(service)
+        if service.did != vault.service.did:
+            self._refuse(service.did, "not the service identity")
+        if problem := self._standing_problem(service.did):
+            self._refuse(service.did, problem)
+        kinds = self._kinds_in(content)
+        if problems := self._release_problems(content, to):
+            reason = "; ".join(problems)
+            self._record(LedgerEntryType.VAULT_DETOKENIZE, service.did, "not released",
+                         reason=reason, kinds=kinds, content=_digest(content))
+            raise VaultReleaseError(f"Not released: {reason}")
+        released = _map_strings(
+            content, lambda text: TOKEN.sub(lambda m: self._value(m.group(), kinds), text))
+        self._record(LedgerEntryType.VAULT_DETOKENIZE, service.did, "released",
+                     kinds=kinds, content=_digest(content))
+        return released
+
+    def explain(self, content: Any, to: str | Sequence[str]) -> dict[str, str]:
+        """What a person should know before approving this message. Holds no values or names.
+
+        Pass it as ``facts`` with the check, and it is shown next to the request.
+        """
+        kinds = self._kinds_in(content)
+        if not kinds:
+            return {"Private values": "none that Trust Vault hid"}
+        recipients, unclear = self._recipients(to)
+        people: set[str] = set()
+        others: set[str] = set()
+        unknown = 0
+        for token in self._tokens_in(content):
+            owners = self._tokens.owners_of(token)
+            own = [o for o in owners if recipients and not unclear and recipients <= o.addresses]
+            if not owners:
+                unknown += 1
+            # A value two people share is the recipient's if it is also theirs
+            people.update(own or owners)
+            others.update(() if own else owners)
+        about = [f"{len(people)} {'person' if len(people) == 1 else 'people'}"] if people else []
+        about += [f"unknown for {unknown}"] if unknown else []
+        facts = {"Private values": ", ".join(f"{n} {kind}" for kind, n in sorted(kinds.items())),
+                 "They belong to": ", ".join(about)}
+        if others:
+            facts["WARNING"] = (f"Holds private values of {len(others)} "
+                                f"{'person who is' if len(others) == 1 else 'people who are'}"
+                                " not the recipient")
+        if unclear:
+            facts["WARNING, recipient"] = "Not a plain address: check who will really get this"
+        if sites := self._other_sites(content, recipients):
+            facts["WARNING, links"] = "Sites that are not yours, or risky links: " + ", ".join(sites)[:200]
+        return facts
+
     def restore_stream(self, requester: TrustAgent) -> StreamingDetokenizer:
         """Restore a streamed answer for a person reading it.
 
@@ -311,6 +398,74 @@ class VaultSession:
         return StreamingDetokenizer(value)
 
     # ── Helpers ──
+
+    def _release_problems(self, content: Any, to: str | Sequence[str]) -> list[str]:
+        """Why this message may not go out unasked. Never names a value or a person."""
+        tokens = self._tokens_in(content)
+        if not tokens:
+            return []
+        recipients, unclear = self._recipients(to)
+        if unclear or not recipients:
+            return ["the recipient is not one plain address, or a list of them"]
+        problems = []
+        refused = sorted(kind for kind in self._kinds_in(content)
+                         if not self._vault.allows(self._agent_did, RELEASE, kind))
+        if refused:
+            problems.append(f"policy does not allow releasing {', '.join(refused)}")
+        unknown = foreign = moved = 0
+        for token in tokens:
+            owners = self._tokens.owners_of(token)
+            unknown += not owners
+            mine = [o for o in owners if recipients <= o.addresses]
+            foreign += bool(owners) and not mine
+            # An agent that may change an address could name its own and read the record again
+            moved += any(o.id == m.id and o.addresses and o != m for m in mine for o in owners)
+        if foreign:
+            problems.append(f"values of somebody who is not the recipient: {foreign}")
+        if unknown:
+            problems.append(f"values whose owner is unknown: {unknown}")
+        if moved:
+            problems.append(f"values whose owner had another address before: {moved}")
+        if sites := self._other_sites(content, recipients):
+            problems.append(f"links, markup or web sites that are not yours: {len(sites)}")
+        return problems
+
+    def _recipients(self, to: str | Sequence[str]) -> tuple[set[str], bool]:
+        """The addresses, and whether any of them is unclear. Codes are looked up."""
+        found = set()
+        listed = [to] if isinstance(to, str) else to if isinstance(to, (list, tuple)) else [None]
+        for address in listed:
+            found.add(plain(self._real(address)) if isinstance(address, str) else None)
+        return found - {None}, None in found
+
+    def _tokens_in(self, content: Any) -> set[str]:
+        found: set[str] = set()
+
+        def collect(text: str) -> str:
+            found.update(m.group() for m in TOKEN.finditer(text)
+                         if self._tokens.value_of(m.group()) is not None)
+            return text
+
+        _map_strings(content, collect)
+        return found
+
+    def _other_sites(self, content: Any, recipients: set[str]) -> list[str]:
+        found: set[str] = set()
+
+        def look(text: str) -> str:
+            found.update(other_sites(text, self._vault.own_sites, recipients))
+            # Somebody can sign up with a link as their name. Never say what the value is
+            if not found and (other_sites(self._real(text), self._vault.own_sites, recipients)
+                              or any(other_sites(self._real(m.group()), (), recipients)
+                                     for m in TOKEN.finditer(text))):
+                found.add("(a hidden value that is a link or an address)")
+            return text
+
+        _map_strings(content, look)
+        return sorted(found)
+
+    def _real(self, text: str) -> str:
+        return TOKEN.sub(lambda m: self._tokens.value_of(m.group()) or m.group(), text)
 
     def _authorize(
         self,

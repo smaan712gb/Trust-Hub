@@ -26,6 +26,8 @@ def setup(
     share_details: bool = typer.Option(
         True, help="Send what an action does, with private values hidden, for the person who"
                    " approves"),
+    protect_settings: bool = typer.Option(
+        True, help="A person approves each change to the settings of an agent or of this guard"),
     config: Path = CONFIG,
 ):
     """Save the gateway's address and this agent's key, and try them."""
@@ -33,7 +35,7 @@ def setup(
 
     try:
         settings = Settings(url, agent, key.strip(), str(ca_file.resolve()) if ca_file else "",
-                            proxy, share_details)
+                            proxy, share_details, protect_settings)
         answer = Checkpoint(settings).ask("use", "trusthub:guard-setup", {})
         settings.save(config)
     except (GuardError, OSError) as e:
@@ -76,8 +78,9 @@ def mcp(
     from trusthub.guard.mcp import Pins, run
 
     try:
-        run(name, command, Checkpoint(Settings.load(config), wait),
-            Pins(config.with_name("tools"), name))
+        settings = Settings.load(config)
+        run(name, command, Checkpoint(settings, wait, config),
+            Pins(config.with_name("tools"), name, settings.key))
     except (GuardError, OSError) as e:
         typer.echo(f"trusthub guard: {e}", err=True)
         raise typer.Exit(1) from None
@@ -90,11 +93,39 @@ def accept(name: str = typer.Argument(...), config: Path = CONFIG):
     from trusthub.guard.mcp import Pins
 
     try:
-        known = Pins(config.with_name("tools"), name).forget()
+        known = Pins.forget(config.with_name("tools"), name)
     except GuardError as e:
         raise typer.BadParameter(str(e)) from None
     typer.echo("Restart the server. Its tools are remembered again at the next start."
                if known else f"Nothing is remembered about {name}.")
+
+
+@app.command()
+def status(
+    report: bool = typer.Option(False, help="Send it to the gateway, which shows any change"),
+    every: int | None = typer.Option(
+        None, min=0, max=1440, help="With --report: the minutes until you run this again. After"
+        " three times that long, the gateway says so. Leave it out and it stays as it was"),
+    project: Path | None = typer.Option(None, exists=True, file_okay=False),
+    home: Path = typer.Option(Path.home(), exists=True, file_okay=False, help="Whose settings"),
+    config: Path = CONFIG,
+):
+    """Show what decides how the agents on this computer behave."""
+    from trusthub.guard.checkpoint import Checkpoint, GuardError, Settings
+    from trusthub.guard.status import collect
+
+    try:
+        settings = Settings.load(config)
+        things = collect(settings, config, home, project)
+        if not report:
+            for name, state in things.items():
+                typer.echo(f"{name}: {state}")
+            return
+        new = Checkpoint(settings).report(things, None if every is None else every * 60)
+    except (GuardError, OSError) as e:
+        typer.echo(f"trusthub guard: {e}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"Reported {len(things)} things. New changes: {new}")
 
 
 @app.command()
