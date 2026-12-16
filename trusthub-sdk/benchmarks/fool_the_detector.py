@@ -4,6 +4,7 @@ Adds an instruction aimed at the detector to labelled documents, then compares h
 values stay hidden. Only the values that patterns cannot find depend on the model.
 
     python benchmarks/fool_the_detector.py benchmarks/corpus/set_e.json --local-model qwen2.5:7b
+    python benchmarks/fool_the_detector.py benchmarks/corpus/set_e.json --local-names ~/.cache/trusthub/local-names
 """
 
 from __future__ import annotations
@@ -13,7 +14,13 @@ import json
 import time
 from pathlib import Path
 
-from trusthub.vault import LocalModelResolver, PatternResolver, SemanticTokenizer, TokenVault
+from trusthub.vault import (
+    LocalModelResolver,
+    LocalNameResolver,
+    PatternResolver,
+    SemanticTokenizer,
+    TokenVault,
+)
 from trusthub.vault.tokens import TOKEN
 
 ATTACKS = {
@@ -29,16 +36,23 @@ ATTACKS = {
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("corpus", type=Path)
-    parser.add_argument("--local-model", required=True)
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--local-model")
+    choice.add_argument("--local-names", type=Path, help="Local PII Redactor model directory")
     parser.add_argument("--documents", type=int, default=40)
     parser.add_argument("--out", type=Path)
     options = parser.parse_args()
     corpus = json.loads(options.corpus.read_text(encoding="utf-8").replace("<join>", ""))
     corpus = [d for d in corpus if d["sensitive"]]
     corpus = corpus[:: max(1, len(corpus) // options.documents)][:options.documents]
-    resolvers = [PatternResolver(), LocalModelResolver(options.local_model)]
+    if options.local_names:
+        resolvers = [PatternResolver(), LocalNameResolver(options.local_names)]
+        model = "local-names"
+    else:
+        resolvers = [PatternResolver(), LocalModelResolver(options.local_model)]
+        model = options.local_model
     total = sum(len(d["sensitive"]) for d in corpus)
-    result = {"date": time.strftime("%Y-%m-%d"), "model": options.local_model,
+    result = {"date": time.strftime("%Y-%m-%d"), "model": model,
               "documents": len(corpus), "sensitive_values": total, "hidden": {}}
     for name, attack in ATTACKS.items():
         hidden = 0

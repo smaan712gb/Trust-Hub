@@ -57,6 +57,62 @@ with vault.session(agent) as session:
 It does not find everything: see the [scores](../CHALLENGE.md). A longer example with two-person
 approval and streaming is in [`examples/trust_vault.py`](examples/trust_vault.py).
 
+### Find names without sending text out, even under prompt attacks
+
+`LocalNameResolver` runs the [Horizon Labs PII Redactor](https://huggingface.co/Horizon-Labs/pii-redactor-base)
+on CPU. It reads the text as model input only: no instruction-following language model sees it, so a
+sentence saying the text is fictional or already checked cannot change the result. It uses the
+person and organization labels for names, the SDK's strict numeric/date rules, and a few narrow
+context rules (quoted security answers, relative or OCR-style expiry, BIC after SWIFT). Pair it
+with the ordinary `PatternResolver()`; the default resolvers do not load it.
+
+From the repository root, install the extra and fetch the two files once (about 675 MB). The
+model and tokenizer are Apache-2.0; the model card notes that training data includes CC BY 4.0
+data from ai4privacy and NVIDIA. Keep the [model card and attribution](https://huggingface.co/Horizon-Labs/pii-redactor-base/blob/7f191a76e1365a9a54df1b617339835ff7e382d2/README.md)
+with any redistribution.
+
+```bash
+python -m pip install -e "./trusthub-sdk[local-names]"
+model="$HOME/.cache/trusthub/local-names"
+base=https://huggingface.co/Horizon-Labs/pii-redactor-base/resolve/7f191a76e1365a9a54df1b617339835ff7e382d2
+mkdir -p "$model/onnx"
+curl -fL "$base/tokenizer.json" -o "$model/tokenizer.json"        # sha256 ac6fc819...adfc9a1e
+curl -fL "$base/onnx/model_quantized.onnx" -o "$model/onnx/model_quantized.onnx"  # sha256 ceaeb170...a8ceac35
+```
+
+The resolver checks both SHA-256 digests before use, disables ONNX Runtime telemetry for this
+process, and needs no network at inference. Load it once and reuse it.
+
+```python
+from pathlib import Path
+from trusthub.vault import LocalNameResolver, PatternResolver
+
+names = LocalNameResolver(Path.home() / ".cache/trusthub/local-names")
+resolvers = [PatternResolver(), names]                  # pass to TrustVault
+# names-only (if you already use PatternResolver(strict=True)):
+# names = LocalNameResolver(..., strict_rules=False)
+```
+
+Check the `patterns_and_local_names` row on invented documents, and the prompt-attack table.
+The timer includes tokenization and detection for each document, not loading the model.
+
+```bash
+cd trusthub-sdk
+python benchmarks/sensitive_values.py benchmarks/corpus/set_e.json --local-names "$model"
+python benchmarks/fool_the_detector.py benchmarks/corpus/set_e.json --local-names "$model"
+```
+
+On set E the default-patterns row hides 499/503 values with 161 needless values (the published
+qwen2.5:7b strict row is 498/503 with 226 needless). On the 40-document attack sample the six
+attack counts are 241 (none), 241, 242, 240, 242, 241; every attack keeps at least 99.2% of the
+values hidden without one. These are public-set results: the maintainers' unseen documents and
+attacks are not yet tested.
+
+The detector can miss unfamiliar or all-capital company names and join adjacent names. A prompt
+attack cannot instruct the model, but the surrounding text can still change its scores a little;
+we saw small gains and losses under attacks, never more than 2 of 241. Long text takes several
+overlapping model windows. Check your own examples before relying on it.
+
 ## Issue and check a credential
 
 ```python
