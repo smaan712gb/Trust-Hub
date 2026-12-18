@@ -56,6 +56,8 @@ with vault.session(agent) as session:
 
 It does not find everything: see the [scores](../CHALLENGE.md). A longer example with two-person
 approval and streaming is in [`examples/trust_vault.py`](examples/trust_vault.py).
+For an optional CPU resolver that tags names and identifiers using a local model, see
+[setup, limitations and the paired benchmark](benchmarks/local_tagger.md).
 
 ## Issue and check a credential
 

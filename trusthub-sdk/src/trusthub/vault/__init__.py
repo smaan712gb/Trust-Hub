@@ -7,6 +7,7 @@ propose harmful actions, so keep using policies, least privilege and approvals.
 """
 
 from trusthub.vault.audit import VaultAuditReport, verify_vault_audit
+from trusthub.vault.entity_tagger import LocalTaggerResolver
 from trusthub.vault.resolvers import (
     AMOUNT_PATTERNS,
     DEFAULT_PATTERNS,
@@ -38,6 +39,7 @@ __all__ = [
     "HTTPOntologyTransport",
     "KnownValuesResolver",
     "LocalModelResolver",
+    "LocalTaggerResolver",
     "MODEL_NOTE",
     "PatternResolver",
     "STRICT_PATTERNS",
