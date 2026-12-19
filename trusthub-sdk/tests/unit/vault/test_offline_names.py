@@ -1,6 +1,7 @@
 """Invented examples. No network, no customer data, no download at test time."""
 
 import os
+from importlib import import_module
 
 import pytest
 
@@ -11,7 +12,8 @@ from trusthub.vault.tokens import TOKEN
 np = pytest.importorskip("numpy")
 pytest.importorskip("tokenizers")
 pytest.importorskip("onnxruntime")
-names = pytest.importorskip("trusthub.vault.offline_names")
+# Skip only absent optional dependencies. A missing or broken resolver is a test failure.
+names = import_module("trusthub.vault.offline_names")
 
 
 def findings(text, scores):
@@ -64,6 +66,22 @@ def test_never_merge_across_columns_or_newlines():
 def test_pinned_files_are_checked_before_loading(tmp_path):
     (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
     with pytest.raises(VaultResolverError, match="Unexpected"):
+        names.OfflineNameResolver(tmp_path)
+
+
+@pytest.mark.parametrize("defect", ["width", "scale", "nonfinite"])
+def test_bad_calibration_rejected_before_inference(monkeypatch, tmp_path, defect):
+    monkeypatch.setattr(names, "_Encoder", lambda folder: object())
+    width = 512 + 3 * (len(names._shape("x")) + 2)
+    mean, scale, weights = np.zeros(width), np.ones(width), np.zeros((width + 1, 2))
+    if defect == "width":
+        weights = weights[:-1]
+    elif defect == "scale":
+        scale[0] = 0
+    else:
+        mean[0] = np.nan
+    np.savez(tmp_path / "names.npz", mean=mean, scale=scale, weights=weights)
+    with pytest.raises(VaultResolverError, match="Invalid offline name calibration"):
         names.OfflineNameResolver(tmp_path)
 
 
@@ -141,3 +159,14 @@ def test_local_model_and_round_trip(resolver, text, expected):
 def test_long_input_final_window(resolver):
     text = "Row: 22\n" * 110 + "\nContact: Rosalia Casterwyn\n"
     assert any(text[f.start : f.end] == "Rosalia Casterwyn" for f in resolver.find(text))
+
+
+def test_repeated_names_after_unicode_and_crlf(resolver):
+    name = "Hải Đăng Phan"
+    text = f"📦\r\nContact: {name}\r\nName: {name}\r\n"
+    spans = [(f.start, f.end) for f in resolver.find(text) if f.kind == "PERSON"]
+    assert spans == [(i, i + len(name)) for i in (text.index(name), text.rindex(name))]
+    vault = TokenVault()
+    masked = SemanticTokenizer(vault, [resolver]).tokenize(text)
+    assert "Hải" not in masked and "Đăng" not in masked and "Phan" not in masked
+    assert TOKEN.sub(lambda m: vault.value_of(m[0]), masked) == text
