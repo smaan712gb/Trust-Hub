@@ -9,6 +9,8 @@ Only synthetic data should ever be in it. These set-ups are measured:
     strict     the same, also hiding every long number, code, amount and full date
     + model    strict patterns, no names on file, plus a language model on this computer
                (--local-model NAME, through Ollama)
+    + CPU      strict patterns plus local name detection, no names on file
+               (--local-names DIRECTORY)
 
     python benchmarks/sensitive_values.py corpus.json --out sensitive_values.json
 """
@@ -28,6 +30,7 @@ from trusthub.vault import (
     DEFAULT_PATTERNS,
     KnownValuesResolver,
     LocalModelResolver,
+    LocalNameResolver,
     PatternResolver,
     SemanticTokenizer,
     TokenVault,
@@ -87,6 +90,7 @@ def measure(corpus: list[dict], resolvers, show: int = 0) -> dict:
         "hidden_needlessly": false_hits.total(), "hidden_needlessly_by_kind": dict(false_hits),
         "documents_without_sensitive_values": clean_documents,
         "of_those_changed_needlessly": altered_clean,
+        "mean_ms": round(statistics.mean(took), 2),
         "median_ms": round(statistics.median(took), 2), "slowest_ms": round(max(took), 2),
     }
 
@@ -97,6 +101,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--show", type=int, default=0, help="print this many misses")
     parser.add_argument("--local-model", nargs="*", default=[], help="Ollama model names")
+    parser.add_argument("--local-names", type=Path, help="Local PII Redactor model directory")
     options = parser.parse_args()
     # Invented keys are stored in two halves, so secret scanners do not report them
     corpus = json.loads(options.corpus.read_text(encoding="utf-8").replace("<join>", ""))
@@ -113,6 +118,12 @@ def main() -> None:
         "strict_and_names_on_file": measure(
             corpus, [PatternResolver(EVERYTHING, strict=True), KnownValuesResolver(names)], options.show),
     }
+    if options.local_names:
+        result["strict_and_local_names"] = measure(
+            corpus,
+            [PatternResolver(EVERYTHING, strict=True), LocalNameResolver(options.local_names)],
+            options.show,
+        )
     for model in options.local_model:
         result[f"strict_and_local_model_{model}"] = measure(
             corpus, [PatternResolver(EVERYTHING, strict=True), LocalModelResolver(model)], options.show)
