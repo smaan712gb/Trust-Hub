@@ -22,6 +22,15 @@ ARTIFACT_HASHES = {
     "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
     "onnx/model_int8.onnx": "40e94266f077c088d3dda3e12fe7be8faa1cae862c3e3fe84b799439c509095a",
 }
+ARTIFACT_PROFILES = {
+    # Local V13 research candidate. The model is not published or bundled; callers
+    # must opt in and supply the separately frozen artifact directory themselves.
+    "research-v13-h1-balanced": {
+        "config.json": "5cf3c09909c9a396dbf656d5f6758ef839e5a884a193dc6924f1f512d2b16558",
+        "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+        "onnx/model_int8.onnx": "22ee301eb21e492c7b5778afde240ae1bdf3ddbda3b5807bdca525345eb681cb",
+    },
+}
 MODEL_REPOSITORY = "onnx-community/bert-small-pii-detection-ONNX"
 MODEL_REVISION = "6cb4e77c2b2c7f81e731b88cffa9b7a6fc675a4c"
 LABELS = ("O", "B-PERSON", "I-PERSON", "B-ORGANIZATION", "I-ORGANIZATION")
@@ -29,10 +38,20 @@ KINDS = {1: "PERSON", 2: "PERSON", 3: "ORG", 4: "ORG"}
 CONFIG = ("token", 1, 4, 1, True)
 
 
-def _verify_artifact(root):
+def _artifact_hashes(profile):
+    if profile is None:
+        return ARTIFACT_HASHES
+    try:
+        return ARTIFACT_PROFILES[profile]
+    except KeyError:
+        raise ValueError("Unknown local model artifact profile") from None
+
+
+def _verify_artifact(root, expected_hashes=None):
     if not root.is_dir() or root.is_symlink():
         raise ValueError("Expected a local directory")
-    for name, expected in ARTIFACT_HASHES.items():
+    expected_hashes = ARTIFACT_HASHES if expected_hashes is None else expected_hashes
+    for name, expected in expected_hashes.items():
         path = root / name
         if not path.is_file() or any(p.is_symlink() for p in (path, path.parent)):
             raise ValueError("Missing or linked artifact")
@@ -56,6 +75,45 @@ def _windows(text):
         yield start, text[start:end]
         if last == len(words):
             break
+
+
+def _encoded_windows(text, tokenizer, limit):
+    """Encode word windows, splitting token-dense windows with a token overlap."""
+    for offset, chunk in _windows(text):
+        encoding = tokenizer.encode(chunk, add_special_tokens=True)
+        if len(encoding.ids) <= limit:
+            yield offset, chunk, encoding
+            continue
+
+        spans = [
+            (start, end)
+            for (start, end), special in zip(
+                encoding.offsets, encoding.special_tokens_mask, strict=True
+            )
+            if not special and start < end
+        ]
+        capacity = limit - sum(encoding.special_tokens_mask)
+        if not spans or capacity < 2:
+            raise ValueError("Token budget exceeded")
+        overlap = min(16, max(1, capacity // 4))
+        first = 0
+        while first < len(spans):
+            last = min(first + capacity, len(spans))
+            while last > first:
+                start, end = spans[first][0], spans[last - 1][1]
+                if end <= start:
+                    raise ValueError("Invalid tokenizer offsets")
+                piece = chunk[start:end]
+                piece_encoding = tokenizer.encode(piece, add_special_tokens=True)
+                if len(piece_encoding.ids) <= limit:
+                    break
+                last -= 1
+            if last <= first:
+                raise ValueError("Token budget exceeded")
+            yield offset + start, piece, piece_encoding
+            if last == len(spans):
+                break
+            first = max(first + 1, last - overlap)
 
 
 def units(rows, mode):
@@ -220,10 +278,7 @@ class _Engine:
         import numpy as np
 
         chunks = []
-        for offset, chunk in _windows(text):
-            enc = self.tok.encode(chunk, add_special_tokens=True)
-            if len(enc.ids) > self.limit:
-                raise ValueError("Token budget exceeded")
+        for offset, chunk, enc in _encoded_windows(text, self.tok, self.limit):
             values = {
                 "input_ids": enc.ids,
                 "attention_mask": enc.attention_mask,
@@ -254,12 +309,19 @@ class LocalCompactNameResolver:
 
     name = "local-compact-names"
 
-    def __init__(self, directory: str | Path, *, threads: int = 2):
+    def __init__(
+        self,
+        directory: str | Path,
+        *,
+        threads: int = 2,
+        artifact_profile: str | None = None,
+    ):
         if type(threads) is not int or not 1 <= threads <= 8:
             raise ValueError("threads must be an integer from 1 through 8")
+        expected_hashes = _artifact_hashes(artifact_profile)
         try:
             root = Path(directory).absolute()
-            _verify_artifact(root)
+            _verify_artifact(root, expected_hashes)
             self._engine = _Engine(root, threads)
         except Exception:
             raise VaultResolverError("Could not load local compact detector") from None
@@ -281,6 +343,42 @@ class LocalCompactNameResolver:
                 return result
         except Exception:
             raise VaultResolverError("Local compact detection failed") from None
+
+    def classify_fields(self, paths):
+        return {}
+
+
+class ReferencePreservingNameUnionResolver:
+    """Add compact PERSON/ORG findings without replacing reference protection.
+
+    The reference resolver's complete finding list is retained. A candidate name
+    is added only when it does not overlap a reference finding or a finding from
+    the pattern resolver passed by the caller. Run this resolver alongside that
+    same pattern resolver in ``SemanticTokenizer``.
+    """
+
+    name = "reference-preserving-name-union"
+
+    def __init__(self, reference, candidate, protected_patterns):
+        self._reference = reference
+        self._candidate = candidate
+        self._protected_patterns = protected_patterns
+
+    def find(self, text):
+        reference = list(self._reference.find(text))
+        candidate = list(self._candidate.find(text))
+        protected = list(self._protected_patterns.find(text))
+
+        def overlaps(left, right):
+            return max(left.start, right.start) < min(left.end, right.end)
+
+        additions = [
+            finding
+            for finding in candidate
+            if not any(overlaps(finding, old) for old in reference)
+            and not any(overlaps(finding, pattern) for pattern in protected)
+        ]
+        return [*reference, *additions]
 
     def classify_fields(self, paths):
         return {}
