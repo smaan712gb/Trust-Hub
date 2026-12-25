@@ -70,11 +70,12 @@ def _decode(text: str, words: list[_Word]) -> Iterable[Finding]:
     # A weak neighbour cannot promote another one down the sentence.
     def include(i: int) -> bool:
         word = words[i]
-        if text.startswith(".", word.end) and text[word.start : word.end].casefold() in _TITLES:
+        spelling = text[word.start : word.end].casefold()
+        if text.startswith(".", word.end) and spelling in _TITLES:
             return False
         # A low-confidence preposition can otherwise turn "person at firm"
         # into one PERSON token, also hiding the relationship.
-        if word.strength < 0.1 and text[word.start : word.end] in _CONNECTORS:
+        if word.strength < 0.1 and spelling in _CONNECTORS:
             return False
         if anchors[i]:
             return True

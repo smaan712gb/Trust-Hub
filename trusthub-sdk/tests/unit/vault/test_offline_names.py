@@ -18,8 +18,9 @@ from trusthub.vault.offline_names import OfflineNameResolver, _decode, _read_che
 from trusthub.vault.tokens import TOKEN
 
 
-def test_no_list_needed_and_weak_preposition_kept(monkeypatch):
-    text = "Iona Marchen at Blueberry Whistle"
+@pytest.mark.parametrize("connector", ["at", "At", "AT"])
+def test_no_list_needed_and_weak_preposition_kept(monkeypatch, connector):
+    text = f"Iona Marchen {connector} Blueberry Whistle"
     words = [
         _Word(0, 4, 0.8, 0),
         _Word(5, 12, 0.9, 0),
@@ -33,7 +34,7 @@ def test_no_list_needed_and_weak_preposition_kept(monkeypatch):
     assert names.classify_fields(["$.owner"]) == {}
     vault = TokenVault()
     output = SemanticTokenizer(vault, [names]).tokenize(text)
-    assert TOKEN.sub("_", output) == "_ at _"
+    assert TOKEN.sub("_", output) == f"_ {connector} _"
     assert set(vault.known_values()) == {("PERSON", "Iona Marchen"), ("ORG", "Blueberry Whistle")}
     assert TOKEN.sub(lambda m: vault.value_of(m.group()), output) == text
 
