@@ -56,6 +56,8 @@ with vault.session(agent) as session:
 
 It does not find everything: see the [scores](../CHALLENGE.md). A longer example with two-person
 approval and streaming is in [`examples/trust_vault.py`](examples/trust_vault.py).
+To look for people and companies without a directory, see the optional
+[offline CPU name resolver](docs/offline-names.md).
 
 ## Issue and check a credential
 
