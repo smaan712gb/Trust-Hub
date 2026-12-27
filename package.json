@@ -15,7 +15,7 @@
     "test:console": "vitest run --root trusthub-console"
   },
   "devDependencies": {
-    "turbo": "^2.9.14",
+    "turbo": "^2.11.17",
     "vitest": "^5.1.2"
   },
   "pnpm": {
