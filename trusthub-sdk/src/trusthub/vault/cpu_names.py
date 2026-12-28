@@ -117,9 +117,9 @@ def vocabulary() -> dict[str, int]:
 
 
 def english_pipeline() -> Any:
-    import en_core_web_sm
+    import en_core_web_md
 
-    return en_core_web_sm.load(exclude=["parser", "senter", "attribute_ruler", "lemmatizer"])
+    return en_core_web_md.load(exclude=["parser", "senter", "attribute_ruler", "lemmatizer"])
 
 
 def _features(
@@ -191,6 +191,18 @@ def _features(
             "numeric": token.isdecimal(),
             "common_cap": token.istitle() and rank < 13,
         }
+        # Look up words in canonical case so that upper-case records and
+        # informal lower-case text can share the same lexical evidence.
+        if token.isalpha():
+            lexeme = nlp.vocab[token.title()]
+            if not lexeme.has_vector:
+                lexeme = nlp.vocab[key]
+            # Give every nonzero vector the same length, independent of
+            # word frequency. Keep the original shape features alongside it.
+            norm = lexeme.vector_norm
+            if norm:
+                scaled = (lexeme.vector * (4.0 / norm)).tolist()
+                row.update({f"vec{dim}": value for dim, value in enumerate(scaled)})
         rows.append(row)
 
     for j, row in enumerate(rows):
@@ -226,7 +238,7 @@ class CpuNameResolver:
 
     name = "cpu-names"
 
-    def __init__(self, model: bytes, threshold: float = 0.03) -> None:
+    def __init__(self, model: bytes, threshold: float = 0.02) -> None:
         """Use trusted, locally trained CRFsuite weights only."""
         if not 0 < threshold < 1:
             raise ValueError("threshold must be between zero and one")

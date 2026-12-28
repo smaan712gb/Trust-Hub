@@ -29,9 +29,9 @@ def load(split):
     return json.loads((CORPUS / f"set_{split}.json").read_text(encoding="utf-8"))
 
 
-def examples(docs, ranks):
+def examples(docs, ranks, *, augment=False):
     nlp = english_pipeline()
-    for doc in docs:
+    for index, doc in enumerate(docs):
         text = doc["text"]
         words = list(_WORD.finditer(text))
         tags = ["O"] * len(words)
@@ -49,11 +49,19 @@ def examples(docs, ranks):
                 for j, i in enumerate(span):
                     tags[i] = ("B-" if j == 0 else "I-") + item["kind"]
         yield list(_features(text, words, ranks, nlp)), tags
+        # Include case variants of a subset of the training documents only.
+        # Transform the document after labelling to avoid accidental matches.
+        if augment and index % 4 in (0, 1):
+            variant = text.lower() if index % 4 == 0 else text.upper()
+            if variant != text:
+                variant_words = list(_WORD.finditer(variant))
+                if [w.span() for w in variant_words] == [w.span() for w in words]:
+                    yield list(_features(variant, variant_words, ranks, nlp)), tags
 
 
 def train(docs):
     trainer = pycrfsuite.Trainer(verbose=False)
-    for features, labels in examples(docs, vocabulary()):
+    for features, labels in examples(docs, vocabulary(), augment=True):
         trainer.append(features, labels)
     trainer.set_params(
         {"c1": 0.05, "c2": 0.1, "max_iterations": 80, "feature.possible_transitions": True}

@@ -5,8 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from trusthub.exceptions import VaultResolverError
-from trusthub.vault import SemanticTokenizer, TokenVault
-from trusthub.vault.cpu_names import CpuNameResolver
+from trusthub.vault import KnownValuesResolver, SemanticTokenizer, TokenVault
+from trusthub.vault.cpu_names import _WORD, CpuNameResolver, _features
 from trusthub.vault.tokens import TOKEN
 
 TEXT = "📄 Contact Drina O’Quill at Maple Echo LLC today."
@@ -21,7 +21,7 @@ RECORD = {
 
 @pytest.fixture(scope="module")
 def resolver():
-    for package in ("pycrfsuite", "wordfreq", "en_core_web_sm"):
+    for package in ("pycrfsuite", "wordfreq", "en_core_web_md"):
         pytest.importorskip(package)
 
     from benchmarks.cpu_names import train
@@ -50,6 +50,35 @@ def test_offsets_and_round_trip(resolver):
 def test_empty_and_paths(resolver):
     assert not list(resolver.find(" \n"))
     assert resolver.classify_fields(["$.customer"]) == {}
+
+
+def test_case_variants_share_vectors_but_keep_shape(resolver):
+    text = "maple MAPLE Maple"
+    rows = list(_features(text, list(_WORD.finditer(text)), resolver._ranks, resolver._nlp))
+    vectors = [{k: v for k, v in row.items() if k.startswith("vec")} for row in rows]
+    assert vectors[0] and vectors[0] == vectors[1] == vectors[2]
+    assert len({row["form"] for row in rows}) == 3
+
+
+def test_coverage_does_not_count_partial_replacements(resolver):
+    from benchmarks.cpu_names import coverage
+
+    partial = KnownValuesResolver({"PERSON": ["Drina"], "ORG": ["Maple Echo LLC"]})
+    assert coverage([RECORD], [partial]) == {"ORG": 1}
+    assert coverage([RECORD], [resolver]) == {"PERSON": 1, "ORG": 1}
+
+
+def test_case_augmentation_preserves_alignment(resolver):
+    from benchmarks.cpu_names import examples
+
+    # The second example would expand ß to SS on uppercasing. Reusing the
+    # same offsets for it would be unsafe, so only the first gets a copy.
+    expanding = {"text": "Straße", "sensitive": [{"kind": "ORG", "value": "Straße"}]}
+    rows = list(examples([RECORD, expanding], resolver._ranks, augment=True))
+    assert len(rows) == 3
+    assert rows[0][1] == rows[1][1]
+    assert rows[0][0][1]["form"] != rows[1][0][1]["form"]
+    assert rows[2][1] == ["B-ORG"]
 
 
 def test_repeated_calls_from_threads(resolver):
